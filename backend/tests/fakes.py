@@ -58,3 +58,65 @@ def fake_models(monkeypatch):
     monkeypatch.setattr(registry, "get_embedding", _emb)
     monkeypatch.setattr(registry, "get_llm", _llm)
     return {"embeddings": embeddings, "llm": llm}
+
+
+class FakeScorer:
+    """Same ``ascore`` signature as RagasScorer; fixed scores, optional error string."""
+
+    METRICS = ("faithfulness", "answer_relevancy", "context_precision", "context_recall")
+
+    def __init__(self, scores=None, error=None):
+        self.scores = {m: 0.8 for m in self.METRICS}
+        self.scores.update(scores or {})
+        self.error = error
+        self.calls = 0
+
+    async def ascore(self, user_input, response, contexts, reference):
+        self.calls += 1
+        return dict(self.scores), self.error
+
+
+class FakeFailingLLM(FakeLLM):
+    def _call(self, *args, **kwargs):
+        raise RuntimeError("provider down")
+
+
+@pytest.fixture()
+def ds(tmp_path):
+    import json
+
+    path = tmp_path / "questions.json"
+    path.write_text(json.dumps([
+        {"id": "q01", "user_input": "Quy định học phí là gì?", "reference": "Học phí tính theo tín chỉ.",
+         "reference_sources": [{"filename": "bench.txt"}], "category": "in_scope"},
+        {"id": "q02", "user_input": "Thủ đô của Pháp?", "reference": "Không tìm thấy thông tin này trong tài liệu.",
+         "reference_sources": [], "category": "out_of_scope"},
+    ], ensure_ascii=False), encoding="utf-8")
+    return str(path)
+
+
+@pytest.fixture()
+def bench_ready(db, fake_models, tmp_path, monkeypatch):
+    from app.evaluation.corpus import ingest_corpus
+    from app.services.providers import registry
+
+    monkeypatch.setattr(registry, "is_configured", lambda spec: True)
+
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    (corpus / "bench.txt").write_text(
+        "Học phí được tính theo số tín chỉ sinh viên đăng ký trong học kỳ.\n\nSinh viên phải nộp học phí đúng hạn.",
+        encoding="utf-8")
+    ingest_corpus(db, str(corpus), ["ada-002", "bge-m3", "phobert"])
+    return fake_models
+
+
+@pytest.fixture()
+def failing_llm(monkeypatch):
+    from app.evaluation import runner
+    from app.services.providers import registry
+
+    llm = FakeFailingLLM(["x"])
+    monkeypatch.setattr(registry, "get_llm", lambda key: llm)
+    monkeypatch.setattr(runner, "RETRY_BACKOFF", (0, 0))
+    return llm

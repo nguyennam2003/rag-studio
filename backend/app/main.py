@@ -72,6 +72,21 @@ app.include_router(models.router, prefix=settings.api_v1_str)
 async def startup_event():
     """Initialize application on startup."""
     logger.info(f"Starting {settings.project_name}")
+
+    # A restart kills any evaluation thread: runs left queued/running are interrupted
+    try:
+        from .core.database import SessionLocal
+        from .evaluation.runner import mark_interrupted
+
+        db = SessionLocal()
+        try:
+            n = mark_interrupted(db)
+        finally:
+            db.close()
+        if n:
+            logger.warning("Marked %d evaluation run(s) as interrupted", n)
+    except Exception as e:  # e.g. tables not migrated yet
+        logger.warning("Could not check interrupted evaluation runs: %s", e)
     
     # Tables are created by Alembic migrations (alembic upgrade head)
     # Log configuration

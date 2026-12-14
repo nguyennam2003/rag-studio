@@ -11,6 +11,7 @@ os.environ["ERROR_LOG_DIR"] = os.path.join(_TMP, "logs")
 os.environ["OPENROUTER_API_KEY"] = ""
 os.environ["OPENAI_API_KEY"] = ""
 os.environ["SECRET_KEY"] = "test-secret"
+os.environ["RESULTS_DIR"] = os.path.join(_TMP, "results")
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -39,4 +40,4 @@ def client():
         yield c
 
 
-from tests.fakes import fake_models  # noqa: E402,F401
+from tests.fakes import fake_models, ds, bench_ready, failing_llm  # noqa: E402,F401
