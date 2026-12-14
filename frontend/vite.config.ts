@@ -11,8 +11,9 @@ export default defineConfig(({ mode }) => {
   // Set the third parameter to '' to load all env regardless of the `VITE_` prefix.
   const env = loadEnv(mode, process.cwd(), '')
   
-  // Parse API base URL to get the host and protocol
-  const apiUrl = new URL(env.VITE_API_BASE_URL || 'http://localhost:7000')
+  // Backend the dev server proxies /api (incl. WebSocket) to.
+  // Compose sets VITE_PROXY_TARGET=http://backend:7000.
+  const proxyTarget = env.VITE_PROXY_TARGET || 'http://localhost:7000'
   
   // Parse allowed hosts from environment variable
   const allowedHosts = env.VITE_ALLOWED_HOSTS 
@@ -34,12 +35,8 @@ export default defineConfig(({ mode }) => {
       allowedHosts: allowedHosts,
       proxy: {
         '/api': {
-          target: apiUrl.toString(),
+          target: proxyTarget,
           changeOrigin: true,
-          ws: true,
-        },
-        '/ws': {
-          target: apiUrl.toString().replace(/^http/, 'ws'),
           ws: true,
         },
       },

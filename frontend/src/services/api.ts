@@ -11,14 +11,30 @@ import {
   ConversationListResponse,
   ChatHistoryResponse,
   SearchResponse,
-  ProcessingStatus
+  ProcessingStatus,
+  ModelsResponse
 } from '@/types'
+
+const API_BASE_URL: string = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '')
+
+/**
+ * WebSocket base (without trailing slash). Absolute http(s) base -> ws(s);
+ * relative base (e.g. /api/v1) -> derived from window.location.
+ */
+export function getWebSocketBase(): string {
+  if (/^https?:\/\//.test(API_BASE_URL)) {
+    return API_BASE_URL.replace(/^http/, 'ws')
+  }
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+  const path = API_BASE_URL.startsWith('/') ? API_BASE_URL : `/${API_BASE_URL}`
+  return `${protocol}//${window.location.host}${path}`
+}
 
 class ApiService {
   private api: AxiosInstance
 
   constructor() {
-    const baseURL = import.meta.env.VITE_API_BASE_URL || '/api/v1';
+    const baseURL = API_BASE_URL
 
     this.api = axios.create({
       baseURL: baseURL,
@@ -206,23 +222,15 @@ class ApiService {
     await Promise.all(promises)
   }
 
+  // Models
+  async getModels(): Promise<ModelsResponse> {
+    const response = await this.api.get('/models')
+    return response.data
+  }
+
   // Utility methods
   getWebSocketUrl(sessionId: string): string {
-    const apiBaseUrl = import.meta.env.VITE_API_BASE_URL;
-
-    if (apiBaseUrl) {
-      // If VITE_API_BASE_URL is set, derive the WebSocket URL from it.
-      const wsUrl = new URL(apiBaseUrl);
-      wsUrl.protocol = wsUrl.protocol.replace('http', 'ws');
-      wsUrl.pathname = `/api/v1/chat/ws/${sessionId}`;
-      return wsUrl.toString();
-    } else {
-      // Fallback for local development when VITE_API_BASE_URL is not set,
-      // assuming the frontend is served via a proxy to the backend's /api/v1.
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const host = window.location.host;
-      return `${protocol}//${host}/api/v1/chat/ws/${sessionId}`;
-    }
+    return `${getWebSocketBase()}/chat/ws/${sessionId}`
   }
 
   // Error handling helper

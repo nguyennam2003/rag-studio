@@ -3,7 +3,7 @@
  */
 import React from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, Plus, MessageSquare, Files } from 'lucide-react'
+import { X, Plus, MessageSquare, Files, Settings, BarChart3 } from 'lucide-react'
 import { DocumentUploader } from './DocumentUploader'
 import { DocumentList } from './DocumentList'
 import { ConversationList } from './ConversationList'
@@ -115,6 +115,26 @@ export function Sidebar({ className }: SidebarProps) {
               >
                 <Files className="w-4 h-4 mr-1" />
                 Documents
+              </Button>
+            </div>
+            <div className="flex gap-1 mt-1">
+              <Button
+                variant={currentView === 'settings' ? 'default' : 'ghost'}
+                size="sm"
+                className="flex-1"
+                onClick={() => setCurrentView('settings')}
+              >
+                <Settings className="w-4 h-4 mr-1" />
+                Settings
+              </Button>
+              <Button
+                variant={currentView === 'evaluation' ? 'default' : 'ghost'}
+                size="sm"
+                className="flex-1"
+                onClick={() => setCurrentView('evaluation')}
+              >
+                <BarChart3 className="w-4 h-4 mr-1" />
+                Evaluation
               </Button>
             </div>
             

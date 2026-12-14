@@ -5,9 +5,10 @@ import { useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { motion } from 'framer-motion'
 import { Copy, ExternalLink, FileText, ChevronDown, ChevronRight } from 'lucide-react'
-import { Message, MessageRole, SourceDocument } from '@/types'
+import { Message, MessageRole, MessageType, SourceDocument } from '@/types'
 import { Button } from '@/components/ui/button'
 import { cn, formatDate } from '@/lib/utils'
+import { formatCitation } from '@/lib/citations'
 
 interface MessageBubbleProps {
   message: Message
@@ -18,6 +19,7 @@ interface MessageBubbleProps {
 export function MessageBubble({ message, showSources = true, onCopy }: MessageBubbleProps) {
   const isUser = message.role === MessageRole.USER
   const isAssistant = message.role === MessageRole.ASSISTANT
+  const isError = message.message_type === MessageType.ERROR
   const [isSourcesExpanded, setIsSourcesExpanded] = useState(false)
 
   const handleCopy = () => {
@@ -68,22 +70,22 @@ export function MessageBubble({ message, showSources = true, onCopy }: MessageBu
             transition={{ duration: 0.2 }}
             className="space-y-2"
           >
-            {message.sources_used.map((source: SourceDocument) => (
+            {message.sources_used.map((source: SourceDocument, i: number) => (
               <div
-                key={`${source.document_id}-${source.chunk_id}`}
+                key={`${source.document_id}-${source.chunk_id}-${i}`}
                 className="flex items-start gap-2 p-2 rounded-md bg-muted/50 text-xs"
               >
                 <div className="flex-1">
                   <div className="font-medium text-foreground mb-1">
-                    {source.filename}
+                    [{source.n ?? i + 1}] {formatCitation(source)}
                   </div>
                   <div className="text-muted-foreground line-clamp-2">
-                    {source.content_snippet}
+                    {source.snippet ?? source.content_snippet}
                   </div>
                   <div className="flex items-center gap-2 mt-1 text-muted-foreground">
-                    <span>Score: {source.relevance_score.toFixed(2)}</span>
-                    <span>•</span>
-                    <span>Chunk {source.chunk_id}</span>
+                    {(source.score ?? source.relevance_score) != null && (
+                      <span>Score: {(source.score ?? source.relevance_score)!.toFixed(2)}</span>
+                    )}
                   </div>
                 </div>
                 <Button
@@ -106,23 +108,29 @@ export function MessageBubble({ message, showSources = true, onCopy }: MessageBu
   }
 
   const renderProcessingInfo = () => {
-    if (!isAssistant || !message.processing_time) return null
+    if (!isAssistant || isError) return null
+    const hasPair = message.model_used || message.embedding_model || message.latency
+    if (!message.processing_time && !hasPair) return null
 
     return (
       <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-        {message.processing_time && (
-          <span>{message.processing_time}</span>
+        {hasPair && (
+          <span>
+            {[message.model_used, message.embedding_model,
+              message.latency ? `${Math.round(message.latency.total_ms)} ms` : undefined]
+              .filter(Boolean).join(' · ')}
+          </span>
+        )}
+        {!message.latency && message.processing_time && (
+          <>
+            {hasPair && <span>•</span>}
+            <span>{message.processing_time}</span>
+          </>
         )}
         {message.tokens_used && (
           <>
             <span>•</span>
             <span>{message.tokens_used} tokens</span>
-          </>
-        )}
-        {message.model_used && (
-          <>
-            <span>•</span>
-            <span>{message.model_used}</span>
           </>
         )}
       </div>
@@ -158,7 +166,9 @@ export function MessageBubble({ message, showSources = true, onCopy }: MessageBu
           "inline-block max-w-full p-3 rounded-lg relative group",
           isUser 
             ? "bg-primary text-primary-foreground" 
-            : "bg-muted text-foreground"
+            : isError
+              ? "bg-red-50 text-red-800 border border-red-200 dark:bg-red-900/20 dark:text-red-200 dark:border-red-800"
+              : "bg-muted text-foreground"
         )}>
           {/* Message content */}
           <div className="prose prose-sm max-w-none dark:prose-invert">

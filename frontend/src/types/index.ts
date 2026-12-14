@@ -61,7 +61,15 @@ export interface Message {
   tokens_used?: number
   processing_time?: string
   model_used?: string
+  embedding_model?: string
+  latency?: Latency
   created_at: string
+}
+
+export interface Latency {
+  retrieval_ms: number
+  generation_ms: number
+  total_ms: number
 }
 
 export enum MessageRole {
@@ -77,11 +85,19 @@ export enum MessageType {
 }
 
 export interface SourceDocument {
+  n?: number
   document_id: number
   filename: string
   chunk_id: string
-  relevance_score: number
-  content_snippet: string
+  chunk_index?: number
+  score?: number
+  snippet?: string
+  page?: number
+  paragraph_start?: number
+  paragraph_end?: number
+  // Legacy fields (messages created before RAG Studio)
+  relevance_score?: number
+  content_snippet?: string
 }
 
 export interface Conversation {
@@ -102,6 +118,30 @@ export interface ChatRequest {
   use_rag?: boolean
   max_tokens?: number
   temperature?: number
+  embedding_model?: string
+  llm_model?: string
+  top_k?: number
+}
+
+export interface ModelInfo {
+  key: string
+  model_id: string
+  dimension?: number
+  runtime?: string
+  label: string
+  configured: boolean
+}
+
+export interface ModelsResponse {
+  embeddings: ModelInfo[]
+  llms: ModelInfo[]
+  defaults: {
+    embedding: string
+    llm: string
+    top_k: number
+    chunk_size: number
+    chunk_overlap: number
+  }
 }
 
 export interface ChatResponse {
@@ -159,10 +199,12 @@ export interface DocumentState {
   selectedDocuments: number[]
 }
 
+export type AppView = 'chat' | 'documents' | 'settings' | 'evaluation'
+
 export interface AppState {
   sidebarOpen: boolean
   darkMode: boolean
-  currentView: 'chat' | 'documents' | 'settings'
+  currentView: AppView
 }
 
 // Component Props Types

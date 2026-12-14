@@ -11,6 +11,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Button } from '@/components/ui/button'
 import { useChatStore } from '@/stores/chatStore'
 import { useDocumentStore } from '@/stores/documentStore'
+import { useSettingsStore } from '@/stores/settingsStore'
 import { webSocketService } from '@/services/websocket'
 import { apiService } from '@/services/api'
 import { Message, MessageRole, MessageType } from '@/types'
@@ -86,6 +87,18 @@ export function ChatInterface({ className }: ChatInterfaceProps) {
           setTyping(false)
         },
         onError: (error: string) => {
+          // Provider/pipeline error while waiting for an answer: show it in the thread
+          const st = useChatStore.getState()
+          if (st.isLoading) {
+            addMessage({
+              id: Date.now() + 1,
+              conversation_id: st.currentConversation?.id || 0,
+              content: error,
+              role: MessageRole.ASSISTANT,
+              message_type: MessageType.ERROR,
+              created_at: new Date().toISOString()
+            })
+          }
           setError(error)
           setTyping(false)
           setLoading(false)
@@ -114,6 +127,7 @@ export function ChatInterface({ className }: ChatInterfaceProps) {
     try {
       setLoading(true)
       setError(undefined)
+      const { embeddingModel, llmModel, topK } = useSettingsStore.getState()
 
       // Create user message
       const userMessage: Message = {
@@ -133,7 +147,10 @@ export function ChatInterface({ className }: ChatInterfaceProps) {
           messageContent,
           currentConversation?.id,
           {
-            useRag: true
+            useRag: true,
+            embeddingModel,
+            llmModel,
+            topK
           }
         )
       } else {
@@ -141,7 +158,10 @@ export function ChatInterface({ className }: ChatInterfaceProps) {
           message: messageContent,
           conversation_id: currentConversation?.id,
           session_id: sessionId,
-          use_rag: true
+          use_rag: true,
+          embedding_model: embeddingModel,
+          llm_model: llmModel,
+          top_k: topK
         })
 
         console.log('📥 REST API response:', response)

@@ -4,6 +4,7 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { Send, Paperclip, Settings } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ModelSelector } from './ModelSelector'
 import { cn } from '@/lib/utils'
 
 interface InputAreaProps {
@@ -59,6 +60,7 @@ export function InputArea({
 
   return (
     <div className={cn("border-t bg-background p-4", className)}>
+      <ModelSelector />
       <form onSubmit={handleSubmit} className="max-w-4xl mx-auto">
         <div className="relative flex items-end gap-2">
           {/* Attachment button */}

@@ -3,7 +3,7 @@
  */
 import { create } from 'zustand'
 import { devtools, persist } from 'zustand/middleware'
-import { AppState } from '@/types'
+import { AppState, AppView } from '@/types'
 
 interface AppStore extends AppState {
   // Actions
@@ -11,7 +11,7 @@ interface AppStore extends AppState {
   toggleSidebar: () => void
   setDarkMode: (darkMode: boolean) => void
   toggleDarkMode: () => void
-  setCurrentView: (view: 'chat' | 'documents' | 'settings') => void
+  setCurrentView: (view: AppView) => void
   
   // Utility actions
   resetAppState: () => void

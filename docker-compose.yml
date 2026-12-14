@@ -49,11 +49,9 @@ services:
       dockerfile: Dockerfile
     ports:
       - "6173:6173"
-    env_file:
-      - path: ./frontend/.env
-        required: false
     environment:
       - NODE_ENV=production
+      - VITE_PROXY_TARGET=http://backend:7000
     command: npm run dev -- --host --port 6173
     depends_on:
       - backend

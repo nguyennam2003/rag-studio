@@ -2,6 +2,7 @@
  * WebSocket service for real-time chat communication
  */
 // import { io, Socket } from 'socket.io-client' // Not used - using native WebSocket
+import { apiService } from '@/services/api'
 import { WebSocketMessage, Message, Conversation } from '@/types'
 
 export interface WebSocketCallbacks {
@@ -112,6 +113,9 @@ class WebSocketService {
       useRag?: boolean
       maxTokens?: number
       temperature?: number
+      embeddingModel?: string
+      llmModel?: string
+      topK?: number
     } = {}
   ) {
     console.log('🔄 WebSocket sendMessage called:', { message, conversationId, options })
@@ -131,7 +135,10 @@ class WebSocketService {
       conversation_id: conversationId,
       use_rag: options.useRag ?? true,
       max_tokens: options.maxTokens,
-      temperature: options.temperature
+      temperature: options.temperature,
+      embedding_model: options.embeddingModel,
+      llm_model: options.llmModel,
+      top_k: options.topK
     }
 
     console.log('📤 Sending WebSocket payload:', payload)
@@ -172,17 +179,7 @@ class WebSocketService {
   }
 
   private getWebSocketUrl(sessionId: string): string {
-    // Always use VITE_API_BASE_URL for WebSocket connections
-    let apiBaseUrl = (import.meta as any).env?.VITE_API_BASE_URL || ''
-    if (!apiBaseUrl) {
-      throw new Error('VITE_API_BASE_URL is not set')
-    }
-    // Remove trailing slash if present
-    apiBaseUrl = apiBaseUrl.replace(/\/$/, '')
-    // Convert http(s) to ws(s)
-    let wsBaseUrl = apiBaseUrl.replace(/^http/, 'ws')
-    // Only append /chat/ws, not /api/v1/chat/ws
-    return `${wsBaseUrl}/chat/ws/${sessionId}`
+    return apiService.getWebSocketUrl(sessionId)
   }
 
   isConnected(): boolean {
