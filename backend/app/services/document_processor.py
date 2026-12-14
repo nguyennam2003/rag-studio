@@ -2,8 +2,13 @@
 Document processing service for handling file uploads and text extraction.
 """
 import os
+import re
+import json
 import uuid
 import asyncio
+import hashlib
+import unicodedata
+from dataclasses import dataclass
 from typing import List, Optional, Dict, Any
 from pathlib import Path
 import aiofiles
@@ -13,7 +18,6 @@ from datetime import datetime
 # Document processing imports
 import pypdf
 from docx import Document as DocxDocument
-import pandas as pd
 
 # LangChain imports
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -26,6 +30,157 @@ from ..schemas.document import DocumentCreate, DocumentUpdate, ProcessingStatus
 logger = logging.getLogger(__name__)
 
 
+SUPPORTED_TYPES = ("pdf", "docx", "txt")
+
+
+class IngestionError(ValueError):
+    """Base class for errors raised while parsing an uploaded file."""
+
+
+class UnsupportedFileError(IngestionError):
+    pass
+
+
+class EmptyDocumentError(IngestionError):
+    pass
+
+
+class EncodingError(IngestionError):
+    pass
+
+
+@dataclass
+class ParsedUnit:
+    text: str
+    page: Optional[int] = None
+    paragraph_start: Optional[int] = None
+    paragraph_end: Optional[int] = None
+    # DOCX only: (start, end, paragraph_number) spans of each paragraph inside `text`
+    # (end exclusive, paragraph_number 1-based over all paragraphs of the file).
+    paragraph_offsets: Optional[List[tuple]] = None
+
+
+_H_SPACE = re.compile(r"[^\S\n]+")
+
+
+def normalize_text(s: str) -> str:
+    """NFC, collapse runs of spaces/tabs inside a line, trim lines, keep newlines."""
+    s = unicodedata.normalize("NFC", s).replace("\r\n", "\n").replace("\r", "\n")
+    return "\n".join(_H_SPACE.sub(" ", line).strip() for line in s.split("\n"))
+
+
+def file_sha256(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def chunk_config_hash() -> str:
+    cfg = {"size": settings.chunk_size, "overlap": settings.chunk_overlap, "splitter": "recursive-v1"}
+    return hashlib.sha256(json.dumps(cfg, sort_keys=True).encode()).hexdigest()[:8]
+
+
+def _parse_pdf(path: str) -> List[ParsedUnit]:
+    units = []
+    reader = pypdf.PdfReader(path)
+    for i, page in enumerate(reader.pages, start=1):
+        text = normalize_text(page.extract_text() or "").strip()
+        if text:
+            units.append(ParsedUnit(text=text, page=i))
+    return units
+
+
+def _parse_docx(path: str) -> List[ParsedUnit]:
+    doc = DocxDocument(path)
+    parts, offsets, pos = [], [], 0
+    for number, para in enumerate(doc.paragraphs, start=1):
+        text = normalize_text(para.text).strip()
+        if not text:
+            continue
+        if parts:
+            pos += 1  # the "\n" separator
+        offsets.append((pos, pos + len(text), number))
+        parts.append(text)
+        pos += len(text)
+    if not parts:
+        return []
+    return [ParsedUnit(
+        text="\n".join(parts),
+        paragraph_start=offsets[0][2],
+        paragraph_end=offsets[-1][2],
+        paragraph_offsets=offsets,
+    )]
+
+
+def _parse_txt(path: str) -> List[ParsedUnit]:
+    with open(path, "rb") as f:
+        raw = f.read()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as e:
+        raise EncodingError("TXT file must be UTF-8 encoded") from e
+    text = normalize_text(text).strip()
+    return [ParsedUnit(text=text)] if text else []
+
+
+def parse_file(path: str, file_type: str) -> List[ParsedUnit]:
+    """Parse a file into page/paragraph-aware units. Raises IngestionError subclasses."""
+    file_type = file_type.lower().lstrip(".")
+    if file_type not in SUPPORTED_TYPES:
+        raise UnsupportedFileError(f"Unsupported file type: {file_type}")
+    parser = {"pdf": _parse_pdf, "docx": _parse_docx, "txt": _parse_txt}[file_type]
+    try:
+        units = parser(path)
+    except IngestionError:
+        raise
+    except Exception as e:
+        raise IngestionError(f"Cannot read {file_type.upper()} file: {e}") from e
+    if not units:
+        raise EmptyDocumentError("No text content could be extracted from the file")
+    return units
+
+
+def chunk_document(
+    units: List[ParsedUnit],
+    *,
+    document_id: int,
+    filename: str,
+    file_type: str,
+    content_hash: str,
+) -> List[Document]:
+    splitter = RecursiveCharacterTextSplitter(
+        chunk_size=settings.chunk_size,
+        chunk_overlap=settings.chunk_overlap,
+        add_start_index=True,
+    )
+    chunks: List[Document] = []
+    for unit in units:
+        for piece in splitter.create_documents([unit.text]):
+            idx = len(chunks)
+            meta: Dict[str, Any] = {
+                "document_id": int(document_id),
+                "filename": filename,
+                "file_type": file_type.lower().lstrip("."),
+                "chunk_index": idx,
+                "chunk_id": f"{document_id}:{idx}",
+                "content_hash": content_hash,
+            }
+            if unit.page is not None:
+                meta["page"] = unit.page
+            if unit.paragraph_offsets:
+                start = piece.metadata.get("start_index", 0)
+                end = start + len(piece.page_content)
+                nums = [n for (s, e, n) in unit.paragraph_offsets if s < end and e > start]
+                if nums:
+                    meta["paragraph_start"], meta["paragraph_end"] = nums[0], nums[-1]
+            elif unit.paragraph_start is not None:
+                meta["paragraph_start"], meta["paragraph_end"] = unit.paragraph_start, unit.paragraph_end
+            chunks.append(Document(page_content=piece.page_content, metadata=meta))
+    return chunks
+
+
 class DocumentProcessor:
     """Service for processing uploaded documents."""
     
@@ -33,13 +188,6 @@ class DocumentProcessor:
         self.upload_dir = Path(settings.upload_dir)
         self.upload_dir.mkdir(parents=True, exist_ok=True)
         
-        # Text splitter configuration
-        self.text_splitter = RecursiveCharacterTextSplitter(
-            chunk_size=1000,
-            chunk_overlap=200,
-            length_function=len,
-            separators=["\n\n", "\n", " ", ""]
-        )
     
     async def save_uploaded_file(self, file_content: bytes, filename: str) -> str:
         """
@@ -63,101 +211,6 @@ class DocumentProcessor:
         logger.info(f"File saved: {file_path}")
         return str(file_path)
     
-    def extract_text_from_pdf(self, file_path: str) -> str:
-        """Extract text content from PDF file."""
-        try:
-            text = ""
-            with open(file_path, 'rb') as file:
-                pdf_reader = pypdf.PdfReader(file)
-                for page in pdf_reader.pages:
-                    text += page.extract_text() + "\n"
-            return text.strip()
-        except Exception as e:
-            logger.error(f"Error extracting text from PDF {file_path}: {str(e)}")
-            raise
-    
-    def extract_text_from_docx(self, file_path: str) -> str:
-        """Extract text content from DOCX file."""
-        try:
-            doc = DocxDocument(file_path)
-            text = ""
-            for paragraph in doc.paragraphs:
-                text += paragraph.text + "\n"
-            return text.strip()
-        except Exception as e:
-            logger.error(f"Error extracting text from DOCX {file_path}: {str(e)}")
-            raise
-    
-    def extract_text_from_txt(self, file_path: str) -> str:
-        """Extract text content from TXT file."""
-        try:
-            with open(file_path, 'r', encoding='utf-8') as file:
-                return file.read().strip()
-        except UnicodeDecodeError:
-            # Try with different encoding
-            with open(file_path, 'r', encoding='latin-1') as file:
-                return file.read().strip()
-        except Exception as e:
-            logger.error(f"Error extracting text from TXT {file_path}: {str(e)}")
-            raise
-    
-    def extract_text_from_csv(self, file_path: str) -> str:
-        """Extract text content from CSV file."""
-        try:
-            df = pd.read_csv(file_path)
-            # Convert DataFrame to text representation
-            text = df.to_string(index=False)
-            return text
-        except Exception as e:
-            logger.error(f"Error extracting text from CSV {file_path}: {str(e)}")
-            raise
-    
-    def extract_text_from_file(self, file_path: str, file_type: str) -> str:
-        """
-        Extract text content from file based on file type.
-        
-        Args:
-            file_path: Path to the file
-            file_type: File extension (pdf, docx, txt, etc.)
-            
-        Returns:
-            str: Extracted text content
-        """
-        file_type = file_type.lower().replace('.', '')
-        
-        extractors = {
-            'pdf': self.extract_text_from_pdf,
-            'docx': self.extract_text_from_docx,
-            'doc': self.extract_text_from_docx,
-            'txt': self.extract_text_from_txt,
-            'md': self.extract_text_from_txt,
-            'csv': self.extract_text_from_csv,
-        }
-        
-        extractor = extractors.get(file_type)
-        if not extractor:
-            raise ValueError(f"Unsupported file type: {file_type}")
-        
-        return extractor(file_path)
-    
-    def split_text_into_chunks(self, text: str) -> List[Document]:
-        """
-        Split text into chunks using LangChain text splitter.
-        
-        Args:
-            text: Raw text content
-            
-        Returns:
-            List[Document]: List of text chunks as LangChain Documents
-        """
-        try:
-            documents = self.text_splitter.create_documents([text])
-            logger.info(f"Text split into {len(documents)} chunks")
-            return documents
-        except Exception as e:
-            logger.error(f"Error splitting text into chunks: {str(e)}")
-            raise
-    
     async def process_document(
         self, 
         file_path: str, 
@@ -176,23 +229,21 @@ class DocumentProcessor:
         try:
             logger.info(f"Starting processing for document {document_model.id}")
             
-            # Extract text from file
-            text_content = self.extract_text_from_file(
-                file_path, 
-                document_model.file_type
+            units = parse_file(file_path, document_model.file_type)
+            text_content = "\n\n".join(u.text for u in units)
+            chunks = chunk_document(
+                units,
+                document_id=document_model.id,
+                filename=document_model.original_filename,
+                file_type=document_model.file_type,
+                content_hash=file_sha256(file_path),
             )
-            
-            if not text_content.strip():
-                raise ValueError("No text content extracted from file")
-            
-            # Split text into chunks
-            chunks = self.split_text_into_chunks(text_content)
-            
+
             # Calculate statistics
             word_count = len(text_content.split())
             chunk_count = len(chunks)
             content_preview = text_content[:500] + "..." if len(text_content) > 500 else text_content
-            
+
             processing_result = {
                 'text_content': text_content,
                 'chunks': chunks,
@@ -214,7 +265,7 @@ class DocumentProcessor:
     
     def get_supported_file_types(self) -> List[str]:
         """Get list of supported file types."""
-        return ['pdf', 'docx', 'doc', 'txt', 'md', 'csv']
+        return list(SUPPORTED_TYPES)
     
     def validate_file_type(self, filename: str) -> bool:
         """Validate if file type is supported."""

@@ -36,7 +36,7 @@ async def upload_document(
     """
     Upload a document for processing.
     
-    - **file**: Document file (PDF, DOCX, TXT, MD, CSV)
+    - **file**: Document file (PDF, DOCX, TXT; max 20 MB)
     
     Returns uploaded document info and starts background processing.
     """
@@ -82,6 +82,8 @@ async def upload_document(
             upload_id=upload_id
         )
         
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error uploading document: {str(e)}")
         raise HTTPException(
