@@ -4,7 +4,6 @@ Vector store: one Chroma collection per (corpus, embedding, chunk-config).
 All methods are synchronous (Chroma + embedding calls block). Call them from
 async code through ``asyncio.to_thread``.
 """
-import asyncio
 import logging
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -125,34 +124,6 @@ class VectorStoreService:
         except Exception as e:
             logger.error("Vector store health check failed: %s", e)
             return False
-
-    # -- legacy shim (chat path; Task 5 replaces it with RagService.answer) -
-    async def get_relevant_context(
-        self, query: str, max_chunks: int = 5, document_ids: Optional[List[int]] = None
-    ) -> Dict[str, Any]:
-        key = next(
-            (k for k, s in registry.EMBEDDINGS.items() if registry.is_configured(s)), "phobert"
-        )
-        hits = await asyncio.to_thread(self.search, "default", key, query, max_chunks, document_ids)
-        chunks = [d.page_content for d, _ in hits]
-        scores = [s for _, s in hits]
-        return {
-            "context_chunks": chunks,
-            "source_documents": [
-                {
-                    "document_id": d.metadata.get("document_id"),
-                    "filename": d.metadata.get("filename"),
-                    "chunk_id": d.metadata.get("chunk_id"),
-                    "chunk_index": d.metadata.get("chunk_index"),
-                    "relevance_score": s,
-                    "content_snippet": d.page_content[:200],
-                }
-                for d, s in hits
-            ],
-            "total_chunks": len(chunks),
-            "average_score": sum(scores) / len(scores) if scores else 0.0,
-            "query": query,
-        }
 
 
 vector_store_service = VectorStoreService()

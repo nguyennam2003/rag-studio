@@ -2,10 +2,13 @@
 RAG (Retrieval-Augmented Generation) service that orchestrates document processing,
 vector storage, and LLM response generation.
 """
-import logging
-from typing import Dict, Any, Optional, List
 import asyncio
-from datetime import datetime
+import logging
+import time
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional
+
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from sqlalchemy.orm import Session
 from ..models.document import Document as DocumentModel
@@ -17,8 +20,144 @@ from .document_processor import document_processor
 from .vector_store import vector_store_service
 from .providers import registry
 from .llm_service import llm_service
+from . import prompts
+from ..core.config import settings
 
 logger = logging.getLogger(__name__)
+
+
+MAX_HISTORY = 10
+SNIPPET_CHARS = 200
+
+
+@dataclass
+class Source:
+    n: int
+    document_id: int
+    filename: str
+    chunk_id: str
+    chunk_index: int
+    score: float
+    snippet: str
+    page: Optional[int] = None
+    paragraph_start: Optional[int] = None
+    paragraph_end: Optional[int] = None
+
+
+@dataclass
+class AnswerResult:
+    answer: str
+    sources: List[Source]
+    contexts: List[str]
+    embedding_key: str
+    embedding_model_id: str
+    llm_key: str
+    llm_model_id: str
+    retrieval_ms: float
+    generation_ms: float
+    total_ms: float
+    generated: bool
+    tokens_used: Optional[int] = None
+
+
+class GenerationError(RuntimeError):
+    """The LLM (or the embedding call feeding it) failed or returned nothing usable."""
+
+
+def _source_from(n: int, doc, score: float) -> Source:
+    m = doc.metadata
+    return Source(
+        n=n,
+        document_id=int(m.get("document_id")),
+        filename=m.get("filename", ""),
+        chunk_id=m.get("chunk_id", ""),
+        chunk_index=int(m.get("chunk_index", 0)),
+        score=float(score),
+        snippet=doc.page_content[:SNIPPET_CHARS],
+        page=m.get("page"),
+        paragraph_start=m.get("paragraph_start"),
+        paragraph_end=m.get("paragraph_end"),
+    )
+
+
+def answer(
+    question: str,
+    embedding_key: str,
+    llm_key: str,
+    top_k: int = 5,
+    corpus: str = "default",
+    history: Optional[List[dict]] = None,
+) -> AnswerResult:
+    """Retrieve top-k chunks from the embedding's index and answer with the chosen LLM.
+
+    Synchronous (blocking network/CPU); call via asyncio.to_thread from async code.
+    Raises UnknownModelError / ModelNotConfiguredError for bad keys and
+    GenerationError for provider failures or empty output.
+    """
+    t0 = time.perf_counter()
+    emb_spec = registry.EMBEDDINGS.get(embedding_key)
+    llm_spec = registry.LLMS.get(llm_key)
+    if emb_spec is None:
+        raise registry.UnknownModelError(f"Unknown embedding model: {embedding_key!r}")
+    if llm_spec is None:
+        raise registry.UnknownModelError(f"Unknown LLM: {llm_key!r}")
+
+    def result(text, sources, contexts, t_ret, t_gen, generated, tokens=None):
+        return AnswerResult(
+            answer=text, sources=sources, contexts=contexts,
+            embedding_key=embedding_key, embedding_model_id=emb_spec.model_id,
+            llm_key=llm_key, llm_model_id=llm_spec.model_id,
+            retrieval_ms=t_ret, generation_ms=t_gen,
+            total_ms=(time.perf_counter() - t0) * 1000, generated=generated, tokens_used=tokens,
+        )
+
+    try:
+        hits = vector_store_service.search(corpus, embedding_key, question, top_k)
+    except registry.ModelNotConfiguredError:
+        raise
+    except Exception as e:
+        raise GenerationError(f"Retrieval with embedding '{embedding_key}' failed: {e}") from e
+    retrieval_ms = (time.perf_counter() - t0) * 1000
+
+    if not hits:
+        return result(
+            f"Chưa có tài liệu nào được lập chỉ mục cho embedding {embedding_key}.",
+            [], [], retrieval_ms, 0.0, False,
+        )
+
+    sources = [_source_from(i, d, s) for i, (d, s) in enumerate(hits, start=1)]
+    contexts = [d.page_content for d, _ in hits]
+
+    messages: list = [SystemMessage(content=prompts.SYSTEM_PROMPT)]
+    for msg in (history or [])[-MAX_HISTORY:]:
+        if msg.get("role") == "user":
+            messages.append(HumanMessage(content=msg["content"]))
+        elif msg.get("role") == "assistant":
+            messages.append(AIMessage(content=msg["content"]))
+    messages.append(HumanMessage(
+        content=f"Ngữ cảnh:\n{prompts.format_context(sources, contexts)}\n\nCâu hỏi: {question}"
+    ))
+
+    t1 = time.perf_counter()
+    try:
+        response = registry.get_llm(llm_key).invoke(messages)
+    except registry.ModelNotConfiguredError:
+        raise
+    except Exception as e:
+        raise GenerationError(f"LLM '{llm_key}' ({llm_spec.model_id}) failed: {e}") from e
+    generation_ms = (time.perf_counter() - t1) * 1000
+
+    content = response.content
+    if isinstance(content, list):  # content blocks
+        content = "".join(b.get("text", "") if isinstance(b, dict) else str(b) for b in content)
+    content = (content or "").strip()
+    if not content:
+        reason = (getattr(response, "response_metadata", None) or {}).get("finish_reason")
+        hint = " (finish_reason=length: output budget exhausted)" if reason == "length" else ""
+        raise GenerationError(f"LLM '{llm_key}' ({llm_spec.model_id}) returned an empty answer{hint}")
+
+    usage = getattr(response, "usage_metadata", None) or {}
+    return result(content, sources, contexts, retrieval_ms, generation_ms, True, usage.get("total_tokens"))
 
 
 class RAGService:
@@ -29,51 +168,6 @@ class RAGService:
         self.vector_store = vector_store_service
         self.llm_service = llm_service
         logger.info("RAG service initialized")
-    
-    async def generate_rag_response(
-        self,
-        user_query: str,
-        conversation_id: Optional[int] = None,
-        document_ids: Optional[List[int]] = None,
-        db: Optional[Session] = None,
-        **llm_kwargs
-    ) -> Dict[str, Any]:
-        """
-        Generate RAG-enhanced response to user query.
-        
-        Args:
-            user_query: User's question
-            conversation_id: Optional conversation ID for history
-            document_ids: Optional specific documents to search
-            db: Database session for conversation history
-            **llm_kwargs: Additional arguments for LLM
-            
-        Returns:
-            Dict containing response and metadata
-        """
-        try:
-            logger.info(f"Generating RAG response for query: {user_query[:50]}...")
-            
-            # Get conversation history if available
-            conversation_history = []
-            if conversation_id and db:
-                conversation_history = self._get_conversation_history(conversation_id, db)
-            
-            # Generate response using LLM service with RAG
-            response_data = await self.llm_service.generate_response(
-                user_query=user_query,
-                conversation_history=conversation_history,
-                use_rag=True,
-                document_ids=document_ids,
-                **llm_kwargs
-            )
-            
-            logger.info(f"RAG response generated successfully")
-            return response_data
-            
-        except Exception as e:
-            logger.error(f"Error generating RAG response: {str(e)}")
-            raise
     
     async def search_documents(
         self,
@@ -245,7 +339,6 @@ class RAGService:
         return {
             'document_processor': True,  # No specific health check needed
             'vector_store': self.vector_store.health_check(),
-            'llm_service': self.llm_service.health_check()
         }
 
 

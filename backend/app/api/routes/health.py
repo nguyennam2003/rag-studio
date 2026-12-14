@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from datetime import datetime
 
 from ...core.database import get_db
+from ...services.providers import registry
 from ...services.rag_service import rag_service
 
 logger = logging.getLogger(__name__)
@@ -35,8 +36,13 @@ async def detailed_health_check(db: Session = Depends(get_db)):
         logger.error(f"Database health check failed: {str(e)}")
         db_healthy = False
     
-    # Check RAG system components
+    # Check RAG system components (never calls an LLM)
     rag_health = rag_service.health_check()
+    configured = {
+        "embeddings": {k: registry.is_configured(sp) for k, sp in registry.EMBEDDINGS.items()},
+        "llms": {k: registry.is_configured(sp) for k, sp in registry.LLMS.items()},
+    }
+    models_ok = all(configured["embeddings"].values()) and all(configured["llms"].values())
     
     # Overall system health
     overall_healthy = db_healthy and all(rag_health.values())
@@ -48,8 +54,10 @@ async def detailed_health_check(db: Session = Depends(get_db)):
             "database": "healthy" if db_healthy else "unhealthy",
             "document_processor": "healthy" if rag_health.get('document_processor', False) else "unhealthy",
             "vector_store": "healthy" if rag_health.get('vector_store', False) else "unhealthy",
-            "llm_service": "healthy" if rag_health.get('llm_service', False) else "unhealthy"
-        }
+            # informational: does not affect overall status
+            "models": "configured" if models_ok else "not_configured",
+        },
+        "models": configured,
     }
     
     if not overall_healthy:

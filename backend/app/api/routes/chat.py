@@ -4,9 +4,12 @@ API routes for chat functionality (send messages, get history, WebSocket).
 import logging
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, WebSocket, WebSocketDisconnect
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
+import asyncio
 import json
 import uuid
+from dataclasses import asdict
 from datetime import datetime
 
 from ...core.database import get_db
@@ -23,7 +26,9 @@ from ...schemas.chat import (
     ConversationCreate,
     MessageCreate
 )
-from ...services.rag_service import rag_service
+from ...core.config import settings
+from ...services.providers import registry
+from ...services.rag_service import AnswerResult, GenerationError, answer, rag_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -80,115 +85,152 @@ class ConnectionManager:
 manager = ConnectionManager()
 
 
+def _resolve_models(chat_request: ChatRequest) -> tuple:
+    """Validate keys against the registry: unknown -> 422, not configured -> 400 (names the model)."""
+    emb_key = chat_request.embedding_model or settings.default_embedding
+    llm_key = chat_request.llm_model or settings.default_llm
+    checks = (("embedding", emb_key, registry.EMBEDDINGS), ("LLM", llm_key, registry.LLMS))
+    for kind, key, table in checks:  # unknown keys first (422), then configuration (400)
+        if key not in table:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Unknown {kind} model '{key}'. Allowed: {', '.join(table)}",
+            )
+    for kind, key, table in checks:
+        spec = table[key]
+        if not registry.is_configured(spec):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"{kind} model '{key}' ({spec.model_id}) is not configured (missing OPENROUTER_API_KEY)",
+            )
+    return emb_key, llm_key
+
+
+async def process_chat(
+    chat_request: ChatRequest,
+    session_id: Optional[str],
+    db: Session,
+) -> tuple[Message, Conversation, AnswerResult]:
+    """Shared by REST /chat/send and the WebSocket handler.
+
+    Raises HTTPException (404/400/422) for bad input and GenerationError for
+    provider failures / empty LLM output (callers map it to 502 / WS error).
+    """
+    emb_key, llm_key = _resolve_models(chat_request)
+
+    conversation = None
+    if chat_request.conversation_id:
+        conversation = db.query(Conversation).filter(Conversation.id == chat_request.conversation_id).first()
+        if not conversation:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found")
+    else:
+        session_id = session_id or chat_request.session_id
+        if session_id:
+            conversation = db.query(Conversation).filter(Conversation.session_id == session_id).first()
+        if not conversation:
+            conversation = Conversation(session_id=session_id or str(uuid.uuid4()))
+            db.add(conversation)
+            db.commit()
+            db.refresh(conversation)
+
+    # History is read before the new question is stored; chat only (benchmark passes None).
+    history = rag_service._get_conversation_history(conversation.id, db)
+
+    db.add(Message(
+        conversation_id=conversation.id,
+        content=chat_request.message,
+        role=MessageRole.USER.value,
+        message_type=MessageType.TEXT.value,
+    ))
+    db.commit()
+
+    result: AnswerResult = await asyncio.to_thread(
+        answer,
+        chat_request.message,
+        emb_key,
+        llm_key,
+        chat_request.top_k,
+        "default",
+        history,
+    )
+
+    ai_message = Message(
+        conversation_id=conversation.id,
+        content=result.answer,
+        role=MessageRole.ASSISTANT.value,
+        message_type=MessageType.TEXT.value,
+        sources_used=json.dumps([asdict(s) for s in result.sources]),
+        context_chunks=json.dumps(result.contexts),
+        tokens_used=result.tokens_used,
+        processing_time=f"{result.total_ms:.0f}ms",
+        model_used=result.llm_model_id,
+        embedding_model=result.embedding_model_id,
+        latency=json.dumps(_latency(result)),
+    )
+    db.add(ai_message)
+
+    conversation.total_messages = (conversation.total_messages or 0) + 2
+    conversation.last_message_at = datetime.utcnow()
+    if conversation.total_messages == 2 and not conversation.title:
+        conversation.title = await rag_service.llm_service.generate_conversation_title(chat_request.message)
+
+    db.commit()
+    db.refresh(ai_message)
+    db.refresh(conversation)
+    logger.info("Chat processed: conversation=%s llm=%s emb=%s total_ms=%.0f",
+                conversation.id, llm_key, emb_key, result.total_ms)
+    return ai_message, conversation, result
+
+
+def _latency(result: AnswerResult) -> dict:
+    return {
+        "retrieval_ms": round(result.retrieval_ms, 1),
+        "generation_ms": round(result.generation_ms, 1),
+        "total_ms": round(result.total_ms, 1),
+    }
+
+
 @router.post("/send", response_model=ChatResponse)
 async def send_message(
     chat_request: ChatRequest,
     db: Session = Depends(get_db)
 ):
     """
-    Send a chat message and get AI response.
-    
+    Send a chat message and get an answer with citations.
+
     - **message**: User message content
-    - **conversation_id**: Optional existing conversation ID
-    - **session_id**: Optional session ID for new conversations
-    - **use_rag**: Whether to use RAG for context (default: True)
-    - **max_tokens**: Maximum tokens for response
-    - **temperature**: Response creativity (0.0-1.0)
+    - **conversation_id** / **session_id**: existing or new conversation
+    - **embedding_model**: registry key (ada-002, bge-m3, phobert); default from settings
+    - **llm_model**: registry key (llama3, mistral, gemini); default from settings
+    - **top_k**: 1-10 chunks (default 5)
     """
     try:
-        # Get or create conversation
-        conversation = None
-        if chat_request.conversation_id:
-            conversation = db.query(Conversation)\
-                .filter(Conversation.id == chat_request.conversation_id)\
-                .first()
-            if not conversation:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="Conversation not found"
-                )
-        else:
-            # Create new conversation
-            session_id = chat_request.session_id or str(uuid.uuid4())
-            conversation_data = ConversationCreate(session_id=session_id)
-            conversation = Conversation(**conversation_data.dict())
-            db.add(conversation)
-            db.commit()
-            db.refresh(conversation)
-        
-        # Save user message
-        user_message_data = MessageCreate(
-            conversation_id=conversation.id,
-            content=chat_request.message,
-            role=MessageRole.USER,
-            message_type=MessageType.TEXT
-        )
-        user_message = Message(**user_message_data.dict())
-        db.add(user_message)
-        db.commit()
-        
-        # Generate AI response using RAG
-        response_data = await rag_service.generate_rag_response(
-            user_query=chat_request.message,
-            conversation_id=conversation.id,
-            db=db,
-            max_tokens=chat_request.max_tokens,
-            temperature=chat_request.temperature
-        )
-        
-        # Save AI message
-        ai_message_data = MessageCreate(
-            conversation_id=conversation.id,
-            content=response_data['response'],
-            role=MessageRole.ASSISTANT,
-            message_type=MessageType.TEXT
-        )
-        ai_message = Message(**ai_message_data.dict())
-        
-        # Add RAG metadata
-        ai_message.sources_used = json.dumps(response_data.get('sources_used', []))
-        ai_message.context_chunks = json.dumps(response_data.get('context_chunks', []))
-        ai_message.relevance_score = response_data.get('relevance_score')
-        ai_message.tokens_used = response_data.get('tokens_used')
-        ai_message.processing_time = response_data.get('processing_time')
-        ai_message.model_used = response_data.get('model_used')
-        
-        db.add(ai_message)
-        
-        # Update conversation metadata
-        conversation.total_messages += 2  # user + assistant
-        conversation.last_message_at = datetime.utcnow()
-        
-        # Generate title for new conversations
-        if conversation.total_messages == 2 and not conversation.title:
-            title = await rag_service.llm_service.generate_conversation_title(
-                chat_request.message
-            )
-            conversation.title = title
-        
-        db.commit()
-        db.refresh(ai_message)
-        db.refresh(conversation)
-        
-        logger.info(f"Chat message processed for conversation {conversation.id}")
-        
-        return ChatResponse(
-            message=MessageResponse.from_orm(ai_message),
-            conversation=ConversationResponse.from_orm(conversation),
-            processing_info={
-                'tokens_used': response_data.get('tokens_used', 0),
-                'processing_time': response_data.get('processing_time', '0ms'),
-                'sources_count': len(response_data.get('sources_used', [])),
-                'relevance_score': response_data.get('relevance_score', 'None')
-            }
-        )
-        
+        ai_message, conversation, result = await process_chat(chat_request, None, db)
+    except HTTPException:
+        raise
+    except GenerationError as e:
+        logger.error("Generation failed: %s", e)
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
+    except registry.ModelNotConfiguredError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except Exception as e:
         logger.error(f"Error processing chat message: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error processing message: {str(e)}"
         )
+
+    return ChatResponse(
+        message=MessageResponse.from_orm(ai_message),
+        conversation=ConversationResponse.from_orm(conversation),
+        processing_info={
+            'tokens_used': result.tokens_used or 0,
+            'processing_time': ai_message.processing_time,
+            'sources_count': len(result.sources),
+            'relevance_score': 'None',
+            'latency': _latency(result),
+        }
+    )
 
 
 @router.get("/conversations", response_model=ConversationListResponse)
@@ -355,8 +397,11 @@ async def websocket_endpoint(
         "message": "User message content",
         "conversation_id": 123,  // optional
         "use_rag": true,         // optional
-        "max_tokens": 1000,      // optional
-        "temperature": 0.7       // optional
+        "max_tokens": 1000,      // optional (ignored)
+        "temperature": 0.7,      // optional (ignored)
+        "embedding_model": "bge-m3",  // optional registry key
+        "llm_model": "gemini",        // optional registry key
+        "top_k": 5                    // optional, 1-10
     }
     """
     await manager.connect(websocket, session_id)
@@ -370,106 +415,34 @@ async def websocket_endpoint(
                 message_data = json.loads(data)
                 
                 if message_data.get("type") == "chat_message":
-                    # Create chat request
-                    chat_request = ChatRequest(
-                        message=message_data["message"],
-                        conversation_id=message_data.get("conversation_id"),
-                        session_id=session_id,
-                        use_rag=message_data.get("use_rag", True),
-                        max_tokens=message_data.get("max_tokens"),
-                        temperature=message_data.get("temperature")
-                    )
-                    
-                    # Send typing indicator
+                    # Create chat request (invalid values -> error message, socket stays open)
+                    try:
+                        chat_request = ChatRequest(
+                            message=message_data["message"],
+                            conversation_id=message_data.get("conversation_id"),
+                            session_id=session_id,
+                            use_rag=message_data.get("use_rag", True),
+                            max_tokens=message_data.get("max_tokens"),
+                            temperature=message_data.get("temperature"),
+                            embedding_model=message_data.get("embedding_model"),
+                            llm_model=message_data.get("llm_model"),
+                            top_k=message_data.get("top_k") or 5,
+                        )
+                    except (KeyError, ValidationError) as e:
+                        await manager.send_personal_message(
+                            json.dumps({"type": "error", "message": f"Invalid chat message: {e}"}),
+                            websocket
+                        )
+                        continue
+
                     await manager.send_personal_message(
-                        json.dumps({
-                            "type": "typing",
-                            "status": "started"
-                        }),
+                        json.dumps({"type": "typing", "status": "started"}),
                         websocket
                     )
-                    
-                    # Process message (reuse the send_message logic)
+
                     try:
-                        # Get or create conversation
-                        conversation = None
-                        if chat_request.conversation_id:
-                            conversation = db.query(Conversation)\
-                                .filter(Conversation.id == chat_request.conversation_id)\
-                                .first()
-                        
-                        if not conversation:
-                            # Try to find existing conversation by session_id only if no conversation_id was provided
-                            if not chat_request.conversation_id:
-                                conversation = db.query(Conversation)\
-                                    .filter(Conversation.session_id == session_id)\
-                                    .first()
-                        
-                        if not conversation:
-                            # Create new conversation only if none exists
-                            conversation_data = ConversationCreate(session_id=session_id)
-                            conversation = Conversation(**conversation_data.dict())
-                            db.add(conversation)
-                            db.commit()
-                            db.refresh(conversation)
-                        
-                        # Save user message
-                        user_message_data = MessageCreate(
-                            conversation_id=conversation.id,
-                            content=chat_request.message,
-                            role=MessageRole.USER,
-                            message_type=MessageType.TEXT
-                        )
-                        user_message = Message(**user_message_data.dict())
-                        db.add(user_message)
-                        db.commit()
-                        
-                        # Generate AI response
-                        response_data = await rag_service.generate_rag_response(
-                            user_query=chat_request.message,
-                            conversation_id=conversation.id,
-                            db=db,
-                            max_tokens=chat_request.max_tokens,
-                            temperature=chat_request.temperature
-                        )
-                        
-                        # Save AI message
-                        ai_message_data = MessageCreate(
-                            conversation_id=conversation.id,
-                            content=response_data['response'],
-                            role=MessageRole.ASSISTANT,
-                            message_type=MessageType.TEXT
-                        )
-                        ai_message = Message(**ai_message_data.dict())
-                        
-                        # Add RAG metadata
-                        ai_message.sources_used = json.dumps(response_data.get('sources_used', []))
-                        ai_message.context_chunks = json.dumps(response_data.get('context_chunks', []))
-                        ai_message.relevance_score = response_data.get('relevance_score')
-                        ai_message.tokens_used = response_data.get('tokens_used')
-                        ai_message.processing_time = response_data.get('processing_time')
-                        ai_message.model_used = response_data.get('model_used')
-                        
-                        db.add(ai_message)
-                        
-                        # Update conversation
-                        conversation.total_messages += 2
-                        conversation.last_message_at = datetime.utcnow()
-                        
-                        if conversation.total_messages == 2 and not conversation.title:
-                            title = await rag_service.llm_service.generate_conversation_title(
-                                chat_request.message
-                            )
-                            conversation.title = title
-                        
-                        db.commit()
-                        db.refresh(ai_message)
-                        db.refresh(conversation)
-                        
-                        logger.info(f"AI message after refresh: id={ai_message.id}, content='{ai_message.content[:50]}...', role={ai_message.role}")
-                        logger.info(f"Response data: {response_data}")
-                        
-                        # Send response
+                        ai_message, conversation, result = await process_chat(chat_request, session_id, db)
+                        latency = _latency(result)
                         response_message = {
                             "type": "chat_response",
                             "message": {
@@ -477,8 +450,12 @@ async def websocket_endpoint(
                                 "content": ai_message.content,
                                 "role": ai_message.role,
                                 "created_at": ai_message.created_at.isoformat(),
-                                "sources_used": response_data.get('sources_used', []),
-                                "relevance_score": response_data.get('relevance_score')
+                                "sources_used": [asdict(s) for s in result.sources],
+                                "relevance_score": None,
+                                "model_used": result.llm_model_id,
+                                "embedding_model": result.embedding_model_id,
+                                "latency": latency,
+                                "processing_time": ai_message.processing_time,
                             },
                             "conversation": {
                                 "id": conversation.id,
@@ -487,40 +464,30 @@ async def websocket_endpoint(
                                 "total_messages": conversation.total_messages
                             },
                             "processing_info": {
-                                "tokens_used": response_data.get('tokens_used', 0),
-                                "processing_time": response_data.get('processing_time', '0ms'),
-                                "sources_count": len(response_data.get('sources_used', []))
+                                "tokens_used": result.tokens_used or 0,
+                                "processing_time": ai_message.processing_time,
+                                "sources_count": len(result.sources)
                             }
                         }
-                        
-                        logger.info(f"Sending WebSocket response: {json.dumps(response_message, indent=2, default=str)}")
-                        
-                        await manager.send_personal_message(
-                            json.dumps(response_message),
-                            websocket
-                        )
-                        
+                        await manager.send_personal_message(json.dumps(response_message), websocket)
+
                     except Exception as e:
-                        # Send error message
-                        error_message = {
-                            "type": "error",
-                            "message": f"Error processing message: {str(e)}"
-                        }
+                        db.rollback()
+                        detail = e.detail if isinstance(e, HTTPException) else str(e)
+                        if not isinstance(e, (HTTPException, GenerationError)):
+                            logger.error(f"WebSocket chat error: {e}")
+                            detail = f"Error processing message: {detail}"
                         await manager.send_personal_message(
-                            json.dumps(error_message),
+                            json.dumps({"type": "error", "message": detail}),
                             websocket
                         )
-                    
+
                     finally:
-                        # Stop typing indicator
                         await manager.send_personal_message(
-                            json.dumps({
-                                "type": "typing",
-                                "status": "stopped"
-                            }),
+                            json.dumps({"type": "typing", "status": "stopped"}),
                             websocket
                         )
-                
+
                 else:
                     # Unknown message type
                     await manager.send_personal_message(

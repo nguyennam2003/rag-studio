@@ -3,7 +3,7 @@ Pydantic schemas for chat-related API endpoints.
 """
 from typing import Optional, List, Dict, Any
 from datetime import datetime
-from pydantic import BaseModel, validator, ConfigDict
+from pydantic import BaseModel, Field, validator, ConfigDict
 from enum import Enum
 
 
@@ -77,12 +77,20 @@ class MessageUpdate(BaseModel):
 
 
 class SourceDocument(BaseModel):
-    """Schema for source document references."""
-    document_id: int
-    filename: str
-    chunk_id: str
-    relevance_score: float
-    content_snippet: str
+    """Source reference. Old messages carry relevance_score/content_snippet; new ones
+    carry n/score/snippet/page/paragraph_*. Everything but the identity is optional."""
+    document_id: Optional[int] = None
+    filename: Optional[str] = None
+    chunk_id: Optional[str] = None
+    chunk_index: Optional[int] = None
+    n: Optional[int] = None
+    score: Optional[float] = None
+    snippet: Optional[str] = None
+    page: Optional[int] = None
+    paragraph_start: Optional[int] = None
+    paragraph_end: Optional[int] = None
+    relevance_score: Optional[float] = None
+    content_snippet: Optional[str] = None
 
 
 class MessageResponse(MessageBase):
@@ -95,6 +103,8 @@ class MessageResponse(MessageBase):
     tokens_used: Optional[int] = None
     processing_time: Optional[str] = None
     model_used: Optional[str] = None
+    embedding_model: Optional[str] = None
+    latency: Optional[Dict[str, float]] = None
     created_at: datetime
     
     @validator('sources_used', pre=True)
@@ -107,6 +117,16 @@ class MessageResponse(MessageBase):
                 return None
         return v
     
+    @validator('latency', pre=True)
+    def parse_latency(cls, v):
+        if isinstance(v, str):
+            import json
+            try:
+                return json.loads(v)
+            except Exception:
+                return None
+        return v
+
     @validator('context_chunks', pre=True)
     def parse_context_chunks(cls, v):
         if isinstance(v, str):
@@ -128,7 +148,10 @@ class ChatRequest(BaseModel):
     session_id: Optional[str] = None
     use_rag: bool = True
     max_tokens: Optional[int] = 1000
-    temperature: Optional[float] = 0.7
+    temperature: Optional[float] = 0.7  # accepted for compatibility; generation uses temperature 0
+    embedding_model: Optional[str] = None  # registry key; None -> settings.default_embedding
+    llm_model: Optional[str] = None  # registry key; None -> settings.default_llm
+    top_k: int = Field(5, ge=1, le=10)
 
 
 class ChatResponse(BaseModel):
