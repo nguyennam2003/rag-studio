@@ -37,3 +37,6 @@ def client():
 
     with TestClient(app) as c:
         yield c
+
+
+from tests.fakes import fake_models  # noqa: E402,F401

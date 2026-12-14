@@ -14,7 +14,7 @@ from .core.error_handler import (
     global_exception_handler,
     validation_exception_handler
 )
-from .api.routes import documents, chat, health
+from .api.routes import documents, chat, health, models
 
 # Configure logging
 logging.basicConfig(
@@ -65,6 +65,7 @@ app.add_exception_handler(RequestValidationError, validation_exception_handler)
 app.include_router(health.router, prefix=settings.api_v1_str)
 app.include_router(documents.router, prefix=settings.api_v1_str)
 app.include_router(chat.router, prefix=settings.api_v1_str)
+app.include_router(models.router, prefix=settings.api_v1_str)
 
 
 @app.on_event("startup")
