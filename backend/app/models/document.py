@@ -1,7 +1,8 @@
 """
 Document model for storing uploaded files metadata.
 """
-from sqlalchemy import Column, Integer, String, DateTime, Text, Boolean, Float
+from sqlalchemy import Column, Integer, String, DateTime, Text, Boolean, Float, ForeignKey, UniqueConstraint
+from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from ..core.database import Base
 
@@ -33,10 +34,39 @@ class Document(Base):
     vector_store_id = Column(String(100), nullable=True)
     embedding_model = Column(String(100), default="text-embedding-ada-002")
     
+    # RAG Studio: corpus ("default" = UI uploads, "bench" = benchmark) and file hash
+    corpus = Column(String(64), nullable=False, default="default", server_default="default", index=True)
+    content_hash = Column(String(64), nullable=True)
+    
     # Timestamps
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
     processed_at = Column(DateTime(timezone=True), nullable=True)
     
+    indexes = relationship(
+        "DocumentIndex",
+        back_populates="document",
+        cascade="all, delete-orphan",
+        order_by="DocumentIndex.embedding_key",
+    )
+    
     def __repr__(self):
         return f"<Document(id={self.id}, filename='{self.filename}', status='{self.processing_status}')>"
+
+
+class DocumentIndex(Base):
+    """Per-embedding index state of a document (one Chroma collection per embedding)."""
+
+    __tablename__ = "document_indexes"
+    __table_args__ = (UniqueConstraint("document_id", "embedding_key", name="uq_document_indexes_doc_emb"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    document_id = Column(Integer, ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True)
+    embedding_key = Column(String(32), nullable=False)
+    collection_name = Column(String(128), nullable=False)
+    status = Column(String(16), nullable=False, default="pending")  # pending|processing|ready|failed
+    chunk_count = Column(Integer, nullable=False, default=0)
+    error = Column(Text, nullable=True)
+    indexed_at = Column(DateTime(timezone=True), nullable=True)
+
+    document = relationship("Document", back_populates="indexes")

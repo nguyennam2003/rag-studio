@@ -15,6 +15,7 @@ from ..schemas.chat import MessageRole, MessageType
 
 from .document_processor import document_processor
 from .vector_store import vector_store_service
+from .providers import registry
 from .llm_service import llm_service
 
 logger = logging.getLogger(__name__)
@@ -28,89 +29,6 @@ class RAGService:
         self.vector_store = vector_store_service
         self.llm_service = llm_service
         logger.info("RAG service initialized")
-    
-    async def process_document_pipeline(
-        self, 
-        document_model: DocumentModel, 
-        db: Session
-    ) -> Dict[str, Any]:
-        """
-        Complete document processing pipeline: extract text, create embeddings, store in vector DB.
-        
-        Args:
-            document_model: Database document model
-            db: Database session
-            
-        Returns:
-            Dict containing processing results
-        """
-        try:
-            logger.info(f"Starting RAG pipeline for document {document_model.id}")
-            
-            # Update status to processing
-            document_model.processing_status = ProcessingStatus.PROCESSING
-            db.commit()
-            
-            # Step 1: Process document (extract text, split into chunks)
-            processing_result = await self.document_processor.process_document(
-                document_model.file_path,
-                document_model
-            )
-            
-            if processing_result['status'] == ProcessingStatus.FAILED:
-                # Update document with error
-                update_data = DocumentUpdate(
-                    processing_status=ProcessingStatus.FAILED,
-                    error_message=processing_result.get('error_message')
-                )
-                self._update_document_model(document_model, update_data, db)
-                return processing_result
-            
-            # Step 2: Add to vector store
-            vector_store_id = await self.vector_store.add_documents(
-                documents=processing_result['chunks'],
-                document_id=document_model.id,
-                document_filename=document_model.original_filename
-            )
-            
-            # Step 3: Update document model with results
-            update_data = DocumentUpdate(
-                is_processed=True,
-                processing_status=ProcessingStatus.COMPLETED,
-                content_preview=processing_result['content_preview'],
-                chunk_count=processing_result['chunk_count'],
-                word_count=processing_result['word_count'],
-                vector_store_id=vector_store_id,
-                processed_at=datetime.utcnow()
-            )
-            
-            self._update_document_model(document_model, update_data, db)
-            
-            result = {
-                'status': ProcessingStatus.COMPLETED,
-                'document_id': document_model.id,
-                'vector_store_id': vector_store_id,
-                'chunk_count': processing_result['chunk_count'],
-                'word_count': processing_result['word_count']
-            }
-            
-            logger.info(f"RAG pipeline completed for document {document_model.id}")
-            return result
-            
-        except Exception as e:
-            logger.error(f"Error in RAG pipeline for document {document_model.id}: {str(e)}")
-            
-            # Update document with error
-            update_data = DocumentUpdate(
-                processing_status=ProcessingStatus.FAILED,
-                error_message=str(e)
-            )
-            self._update_document_model(document_model, update_data, db)
-            
-            return {
-                'status': ProcessingStatus.FAILED,
-                'error_message': str(e)
-            }
     
     async def generate_rag_response(
         self,
@@ -175,10 +93,12 @@ class RAGService:
             Dict containing search results
         """
         try:
-            search_results = await self.vector_store.similarity_search(
-                query=query,
-                k=max_results,
-                document_ids=document_ids
+            key = next(
+                (k for k, sp in registry.EMBEDDINGS.items() if registry.is_configured(sp)),
+                "phobert",
+            )
+            search_results = await asyncio.to_thread(
+                self.vector_store.search, "default", key, query, max_results, document_ids
             )
             
             # Format results
@@ -186,7 +106,7 @@ class RAGService:
             for doc, score in search_results:
                 result = {
                     'document_id': doc.metadata.get('document_id'),
-                    'filename': doc.metadata.get('document_filename'),
+                    'filename': doc.metadata.get('filename'),
                     'chunk_id': doc.metadata.get('chunk_id'),
                     'content': doc.page_content,
                     'relevance_score': score,
@@ -220,15 +140,20 @@ class RAGService:
             bool: Success status
         """
         try:
-            # Remove from vector store
-            await self.vector_store.delete_document_vectors(document_model.id)
-            
-            # Clean up file
-            await self.document_processor.cleanup_file(document_model.file_path)
-            
-            # Remove from database
+            document_id = document_model.id
+            file_path = document_model.file_path
+
+            # Remove vectors from every rs_* collection (blocking -> worker thread)
+            await asyncio.to_thread(self.vector_store.delete_document, document_id)
+
+            # Clean up file, then the DB row (cascades to document_indexes)
+            await self.document_processor.cleanup_file(file_path)
             db.delete(document_model)
             db.commit()
+
+            # An index job may have added vectors between the first delete and the
+            # row removal; it will clean up itself, but sweep once more (cheap).
+            await asyncio.to_thread(self.vector_store.delete_document, document_id)
             
             logger.info(f"Document {document_model.id} removed from RAG system")
             return True
@@ -283,14 +208,14 @@ class RAGService:
         """Get RAG system statistics."""
         try:
             # Document stats
-            total_docs = db.query(DocumentModel).count()
+            total_docs = db.query(DocumentModel).filter(DocumentModel.corpus == 'default').count()
             processed_docs = db.query(DocumentModel)\
                 .filter(DocumentModel.is_processed == True).count()
             failed_docs = db.query(DocumentModel)\
                 .filter(DocumentModel.processing_status == ProcessingStatus.FAILED).count()
             
             # Vector store stats
-            vector_stats = await self.vector_store.get_collection_stats()
+            vector_stats = await asyncio.to_thread(self.vector_store.stats)
             
             # Conversation stats
             total_conversations = db.query(Conversation).count()

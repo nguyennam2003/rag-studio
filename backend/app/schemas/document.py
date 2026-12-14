@@ -41,6 +41,17 @@ class DocumentUpdate(BaseModel):
     processed_at: Optional[datetime] = None
 
 
+class DocumentIndexStatus(BaseModel):
+    """Per-embedding index state."""
+    embedding_key: str
+    status: str
+    chunk_count: int = 0
+    error: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+
 class DocumentResponse(DocumentBase):
     """Schema for document API responses."""
     id: int
@@ -57,6 +68,7 @@ class DocumentResponse(DocumentBase):
     created_at: datetime
     updated_at: Optional[datetime] = None
     processed_at: Optional[datetime] = None
+    indexes: List[DocumentIndexStatus] = []
     
     class Config:
         from_attributes = True

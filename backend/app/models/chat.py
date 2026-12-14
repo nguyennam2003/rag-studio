@@ -54,6 +54,8 @@ class Message(Base):
     tokens_used = Column(Integer, nullable=True)
     processing_time = Column(String(20), nullable=True)  # in milliseconds
     model_used = Column(String(50), nullable=True)
+    embedding_model = Column(String(100), nullable=True)
+    latency = Column(Text, nullable=True)  # JSON string of latency breakdown
     
     # Timestamps
     created_at = Column(DateTime(timezone=True), server_default=func.now())

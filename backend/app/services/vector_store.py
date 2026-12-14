@@ -1,274 +1,158 @@
 """
-Vector store service for managing embeddings and similarity search.
-"""
-import logging
-from typing import List, Dict, Any, Optional, Tuple
-import json
-import uuid
-from datetime import datetime
+Vector store: one Chroma collection per (corpus, embedding, chunk-config).
 
-# LangChain imports
-from langchain_core.documents import Document
+All methods are synchronous (Chroma + embedding calls block). Call them from
+async code through ``asyncio.to_thread``.
+"""
+import asyncio
+import logging
+from typing import Any, Dict, List, Optional, Tuple
+
+import chromadb
 from langchain_chroma import Chroma
-from langchain_openai import OpenAIEmbeddings
+from langchain_core.documents import Document
 
 from ..core.config import settings
+from . import document_processor as _dp
+from .providers import registry
 
 logger = logging.getLogger(__name__)
 
+COLLECTION_PREFIX = "rs_"
+
+
+def collection_name(corpus: str, embedding_key: str) -> str:
+    return f"rs_{corpus}_{embedding_key.replace('-', '')}_{_dp.chunk_config_hash()}"
+
 
 class VectorStoreService:
-    """Service for managing vector embeddings and similarity search."""
-    
     def __init__(self):
-        self._embeddings = None
-        self._vector_store = None
+        self._client = None
 
     @property
-    def embeddings(self):
-        if self._embeddings is None:
-            self._embeddings = OpenAIEmbeddings(
-                api_key=settings.openrouter_api_key or settings.openai_api_key,
-                base_url=settings.openrouter_base_url if settings.openrouter_api_key else None,
-                model=settings.ada002_model_id if settings.openrouter_api_key else settings.embedding_model,
-            )
-        return self._embeddings
+    def client(self):
+        if self._client is None:
+            self._client = chromadb.PersistentClient(path=settings.chroma_persist_directory)
+            logger.info("Chroma client initialized at %s", settings.chroma_persist_directory)
+        return self._client
 
-    @property
-    def vector_store(self):
-        if self._vector_store is None:
-            self._vector_store = Chroma(
-                persist_directory=settings.chroma_persist_directory,
-                embedding_function=self.embeddings,
-                collection_name="documents"
-            )
-            logger.info("Vector store initialized with Chroma")
-        return self._vector_store
-    
-    async def add_documents(
-        self, 
-        documents: List[Document], 
-        document_id: int,
-        document_filename: str
-    ) -> str:
-        """
-        Add documents to vector store with metadata.
-        
-        Args:
-            documents: List of LangChain Document objects
-            document_id: Database document ID
-            document_filename: Original filename
-            
-        Returns:
-            str: Vector store collection ID
-        """
+    # -- helpers -----------------------------------------------------------
+    def _store(self, corpus: str, embedding_key: str) -> Chroma:
+        spec = registry.EMBEDDINGS[embedding_key]
+        return Chroma(
+            client=self.client,
+            collection_name=collection_name(corpus, embedding_key),
+            embedding_function=registry.get_embedding(embedding_key),
+            collection_metadata={
+                "hnsw:space": "cosine",
+                "embedding_model": spec.model_id,
+                "dimension": spec.dimension or 0,
+            },
+        )
+
+    def _existing(self, name: str):
         try:
-            # Add metadata to each document
-            for i, doc in enumerate(documents):
-                doc.metadata.update({
-                    "document_id": document_id,
-                    "document_filename": document_filename,
-                    "chunk_index": i,
-                    "chunk_id": f"{document_id}_{i}",
-                    "added_at": datetime.utcnow().isoformat()
-                })
-            
-            # Add documents to vector store
-            ids = [f"{document_id}_{i}" for i in range(len(documents))]
-            self.vector_store.add_documents(documents, ids=ids)
-            
-            vector_store_id = f"doc_{document_id}_{uuid.uuid4().hex[:8]}"
-            
-            logger.info(f"Added {len(documents)} documents to vector store for document {document_id}")
-            return vector_store_id
-            
-        except Exception as e:
-            logger.error(f"Error adding documents to vector store: {str(e)}")
-            raise
-    
-    async def similarity_search(
-        self, 
-        query: str, 
-        k: int = 5,
+            return self.client.get_collection(name)
+        except Exception:
+            return None
+
+    def _rs_collection_names(self) -> List[str]:
+        names = []
+        for c in self.client.list_collections():
+            n = c if isinstance(c, str) else c.name
+            if n.startswith(COLLECTION_PREFIX):
+                names.append(n)
+        return names
+
+    # -- write -------------------------------------------------------------
+    def add_chunks(self, corpus: str, embedding_key: str, chunks: List[Document]) -> int:
+        if not chunks:
+            return 0
+        store = self._store(corpus, embedding_key)
+        store.add_documents(chunks, ids=[c.metadata["chunk_id"] for c in chunks])
+        return len(chunks)
+
+    def delete_document_from(self, corpus: str, embedding_key: str, document_id: int) -> None:
+        col = self._existing(collection_name(corpus, embedding_key))
+        if col is not None:
+            col.delete(where={"document_id": int(document_id)})
+
+    def delete_document(self, document_id: int) -> int:
+        """Delete the document's vectors from every rs_* collection. Returns number removed."""
+        removed = 0
+        for name in self._rs_collection_names():
+            col = self._existing(name)
+            if col is None:
+                continue
+            before = col.count()
+            col.delete(where={"document_id": int(document_id)})
+            removed += before - col.count()
+        return removed
+
+    # -- read --------------------------------------------------------------
+    def search(
+        self,
+        corpus: str,
+        embedding_key: str,
+        query: str,
+        k: int,
         document_ids: Optional[List[int]] = None,
-        score_threshold: float = 0.7
     ) -> List[Tuple[Document, float]]:
-        """
-        Perform similarity search in vector store.
-        
-        Args:
-            query: Search query
-            k: Number of results to return
-            document_ids: Optional list of document IDs to filter by
-            score_threshold: Minimum similarity score threshold
-            
-        Returns:
-            List of (Document, score) tuples
-        """
-        try:
-            # Build filter for specific documents if provided
-            filter_dict = None
-            if document_ids:
-                filter_dict = {"document_id": {"$in": document_ids}}
-            
-            # Perform similarity search with scores
-            results = self.vector_store.similarity_search_with_score(
-                query=query,
-                k=k,
-                filter=filter_dict
-            )
-            
-            # Convert distance (lower is better) to similarity in [0,1]
-            # similarity = 1 / (1 + distance)
-            converted_results: List[Tuple[Document, float]] = []
-            for doc, distance in results:
-                try:
-                    sim = 1.0 / (1.0 + float(distance))
-                except Exception:
-                    # Fallback if distance not a number
-                    sim = 0.0
-                converted_results.append((doc, sim))
+        """Top-k by cosine similarity (score = 1 - cosine distance). No threshold."""
+        if self.count(corpus, embedding_key) == 0:
+            return []
+        flt = {"document_id": {"$in": [int(i) for i in document_ids]}} if document_ids else None
+        store = self._store(corpus, embedding_key)
+        results = store.similarity_search_with_score(query, k=k, filter=flt)
+        return [(doc, 1.0 - float(dist)) for doc, dist in results]
 
-            # Filter by similarity threshold
-            filtered_results = [
-                (doc, sim) for doc, sim in converted_results
-                if sim >= score_threshold
-            ]
-            
-            logger.info(f"Similarity search returned {len(filtered_results)} results above similarity threshold {score_threshold}")
-            return filtered_results
-            
-        except Exception as e:
-            logger.error(f"Error performing similarity search: {str(e)}")
-            raise
-    
-    async def get_relevant_context(
-        self, 
-        query: str, 
-        max_chunks: int = 5,
-        document_ids: Optional[List[int]] = None
-    ) -> Dict[str, Any]:
-        """
-        Get relevant context for RAG pipeline.
-        
-        Args:
-            query: User query
-            max_chunks: Maximum number of chunks to return
-            document_ids: Optional list of document IDs to search in
-            
-        Returns:
-            Dict containing context information
-        """
-        try:
-            # Perform similarity search
-            search_results = await self.similarity_search(
-                query=query,
-                k=max_chunks,
-                document_ids=document_ids
-            )
-            
-            if not search_results:
-                return {
-                    "context_chunks": [],
-                    "source_documents": [],
-                    "total_chunks": 0,
-                    "average_score": 0.0
-                }
-            
-            # Extract context chunks and source information
-            context_chunks = []
-            source_documents = []
-            scores = []
-            
-            for doc, score in search_results:
-                context_chunks.append(doc.page_content)
-                scores.append(score)
-                
-                # Extract source document info
-                source_info = {
-                    "document_id": doc.metadata.get("document_id"),
-                    "filename": doc.metadata.get("document_filename"),
-                    "chunk_id": doc.metadata.get("chunk_id"),
-                    "chunk_index": doc.metadata.get("chunk_index"),
-                    "relevance_score": score,
-                    "content_snippet": doc.page_content[:200] + "..." if len(doc.page_content) > 200 else doc.page_content
-                }
-                source_documents.append(source_info)
-            
-            # Calculate average score
-            average_score = sum(scores) / len(scores) if scores else 0.0
-            
-            result = {
-                "context_chunks": context_chunks,
-                "source_documents": source_documents,
-                "total_chunks": len(context_chunks),
-                "average_score": average_score,
-                "query": query
-            }
-            
-            logger.info(f"Retrieved {len(context_chunks)} relevant chunks for query")
-            return result
-            
-        except Exception as e:
-            logger.error(f"Error getting relevant context: {str(e)}")
-            raise
-    
-    async def delete_document_vectors(self, document_id: int) -> bool:
-        """
-        Delete all vectors for a specific document.
-        
-        Args:
-            document_id: Database document ID
-            
-        Returns:
-            bool: Success status
-        """
-        try:
-            # Get all chunk IDs for this document
-            filter_dict = {"document_id": document_id}
-            
-            # Delete from vector store
-            # Note: Chroma doesn't have a direct delete by metadata method
-            # We need to get IDs first, then delete
-            
-            # This is a workaround - in production, consider using a different vector DB
-            # or maintaining an index of document->chunk_id mappings
-            
-            logger.info(f"Attempted to delete vectors for document {document_id}")
-            return True
-            
-        except Exception as e:
-            logger.error(f"Error deleting document vectors: {str(e)}")
-            return False
-    
-    async def get_collection_stats(self) -> Dict[str, Any]:
-        """Get statistics about the vector store collection."""
-        try:
-            # Get collection info
-            collection = self.vector_store._collection
-            count = collection.count()
-            
-            return {
-                "total_documents": count,
-                "collection_name": "documents",
-                "embedding_model": settings.embedding_model,
-                "persist_directory": settings.chroma_persist_directory
-            }
-            
-        except Exception as e:
-            logger.error(f"Error getting collection stats: {str(e)}")
-            return {}
-    
+    def count(self, corpus: str, embedding_key: str) -> int:
+        col = self._existing(collection_name(corpus, embedding_key))
+        return col.count() if col is not None else 0
+
+    def stats(self) -> Dict[str, Any]:
+        cols = {}
+        for name in self._rs_collection_names():
+            col = self._existing(name)
+            if col is not None:
+                cols[name] = col.count()
+        return {"collections": cols, "persist_directory": settings.chroma_persist_directory}
+
     def health_check(self) -> bool:
-        """Check if vector store is healthy."""
         try:
-            # Simple health check
-            self.vector_store._collection.count()
+            self.client.heartbeat()
             return True
         except Exception as e:
-            logger.error(f"Vector store health check failed: {str(e)}")
+            logger.error("Vector store health check failed: %s", e)
             return False
 
+    # -- legacy shim (chat path; Task 5 replaces it with RagService.answer) -
+    async def get_relevant_context(
+        self, query: str, max_chunks: int = 5, document_ids: Optional[List[int]] = None
+    ) -> Dict[str, Any]:
+        key = next(
+            (k for k, s in registry.EMBEDDINGS.items() if registry.is_configured(s)), "phobert"
+        )
+        hits = await asyncio.to_thread(self.search, "default", key, query, max_chunks, document_ids)
+        chunks = [d.page_content for d, _ in hits]
+        scores = [s for _, s in hits]
+        return {
+            "context_chunks": chunks,
+            "source_documents": [
+                {
+                    "document_id": d.metadata.get("document_id"),
+                    "filename": d.metadata.get("filename"),
+                    "chunk_id": d.metadata.get("chunk_id"),
+                    "chunk_index": d.metadata.get("chunk_index"),
+                    "relevance_score": s,
+                    "content_snippet": d.page_content[:200],
+                }
+                for d, s in hits
+            ],
+            "total_chunks": len(chunks),
+            "average_score": sum(scores) / len(scores) if scores else 0.0,
+            "query": query,
+        }
 
-# Global instance
+
 vector_store_service = VectorStoreService()

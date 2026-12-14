@@ -1,6 +1,7 @@
 """
 API routes for document management (upload, list, delete, processing status).
 """
+import asyncio
 import logging
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, BackgroundTasks
@@ -21,6 +22,8 @@ from ...schemas.document import (
 )
 from ...services.rag_service import rag_service
 from ...services.document_processor import document_processor
+from ...services.indexing import run_index_job
+from ...services.providers import registry
 from ..dependencies import validate_file_upload
 
 logger = logging.getLogger(__name__)
@@ -66,11 +69,8 @@ async def upload_document(
         db.refresh(document_model)
         
         # Start background processing
-        background_tasks.add_task(
-            rag_service.process_document_pipeline,
-            document_model,
-            db
-        )
+        # Background job opens its own session; never hand it the request session.
+        background_tasks.add_task(asyncio.to_thread, run_index_job, document_model.id)
         
         upload_id = str(uuid.uuid4())
         
@@ -108,7 +108,7 @@ async def list_documents(
     """
     try:
         # Build query
-        query = db.query(DocumentModel)
+        query = db.query(DocumentModel).filter(DocumentModel.corpus == "default")
         
         if status_filter:
             query = query.filter(DocumentModel.processing_status == status_filter)
@@ -229,6 +229,11 @@ async def delete_document(
         )
 
 
+async def _reindex_sequentially(document_ids: List[int]) -> None:
+    for document_id in document_ids:
+        await asyncio.to_thread(run_index_job, document_id)
+
+
 @router.post("/reindex")
 async def reindex_documents(
     background_tasks: BackgroundTasks,
@@ -246,9 +251,13 @@ async def reindex_documents(
         if document_ids:
             query = query.filter(DocumentModel.id.in_(document_ids))
         else:
-            query = query.filter(DocumentModel.is_processed == True)
+            query = query.filter(
+                DocumentModel.is_processed == True,
+                DocumentModel.corpus == "default",
+            )
         
-        documents = query.all()
+        ids = [d.id for d in query.all()]
+        documents = ids
         
         if not documents:
             raise HTTPException(
@@ -257,12 +266,7 @@ async def reindex_documents(
             )
         
         # Start background reindexing
-        for document in documents:
-            background_tasks.add_task(
-                rag_service.process_document_pipeline,
-                document,
-                db
-            )
+        background_tasks.add_task(_reindex_sequentially, ids)
         
         logger.info(f"Started reindexing {len(documents)} documents")
         
@@ -277,6 +281,23 @@ async def reindex_documents(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error starting reindex: {str(e)}"
         )
+
+
+@router.post("/{document_id}/index")
+async def index_document_with_embedding(
+    document_id: int,
+    background_tasks: BackgroundTasks,
+    embedding: Optional[str] = None,
+    db: Session = Depends(get_db)
+):
+    """(Re)index one document, optionally for a single embedding key."""
+    if not db.query(DocumentModel.id).filter(DocumentModel.id == document_id).first():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+    if embedding is not None and embedding not in registry.EMBEDDINGS:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Unknown embedding: {embedding}")
+    keys = [embedding] if embedding else None
+    background_tasks.add_task(asyncio.to_thread, run_index_job, document_id, keys)
+    return {"message": "Indexing started", "document_id": document_id}
 
 
 @router.get("/search/semantic")
