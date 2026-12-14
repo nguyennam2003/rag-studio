@@ -11,13 +11,13 @@ import logging
 from datetime import datetime
 
 # Document processing imports
-import PyPDF2
+import pypdf
 from docx import Document as DocxDocument
 import pandas as pd
 
 # LangChain imports
-from langchain.text_splitter import RecursiveCharacterTextSplitter
-from langchain.schema import Document
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_core.documents import Document
 
 from ..core.config import settings
 from ..models.document import Document as DocumentModel
@@ -68,7 +68,7 @@ class DocumentProcessor:
         try:
             text = ""
             with open(file_path, 'rb') as file:
-                pdf_reader = PyPDF2.PdfReader(file)
+                pdf_reader = pypdf.PdfReader(file)
                 for page in pdf_reader.pages:
                     text += page.extract_text() + "\n"
             return text.strip()

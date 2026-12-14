@@ -8,8 +8,8 @@ import uuid
 from datetime import datetime
 
 # LangChain imports
-from langchain.schema import Document
-from langchain_community.vectorstores import Chroma
+from langchain_core.documents import Document
+from langchain_chroma import Chroma
 from langchain_openai import OpenAIEmbeddings
 
 from ..core.config import settings
@@ -21,19 +21,29 @@ class VectorStoreService:
     """Service for managing vector embeddings and similarity search."""
     
     def __init__(self):
-        self.embeddings = OpenAIEmbeddings(
-            api_key=settings.openai_api_key,
-            model=settings.embedding_model,
-        )
-        
-        # Initialize Chroma vector store
-        self.vector_store = Chroma(
-            persist_directory=settings.chroma_persist_directory,
-            embedding_function=self.embeddings,
-            collection_name="documents"
-        )
-        
-        logger.info("Vector store initialized with Chroma")
+        self._embeddings = None
+        self._vector_store = None
+
+    @property
+    def embeddings(self):
+        if self._embeddings is None:
+            self._embeddings = OpenAIEmbeddings(
+                api_key=settings.openrouter_api_key or settings.openai_api_key,
+                base_url=settings.openrouter_base_url if settings.openrouter_api_key else None,
+                model=settings.ada002_model_id if settings.openrouter_api_key else settings.embedding_model,
+            )
+        return self._embeddings
+
+    @property
+    def vector_store(self):
+        if self._vector_store is None:
+            self._vector_store = Chroma(
+                persist_directory=settings.chroma_persist_directory,
+                embedding_function=self.embeddings,
+                collection_name="documents"
+            )
+            logger.info("Vector store initialized with Chroma")
+        return self._vector_store
     
     async def add_documents(
         self, 
@@ -66,9 +76,6 @@ class VectorStoreService:
             # Add documents to vector store
             ids = [f"{document_id}_{i}" for i in range(len(documents))]
             self.vector_store.add_documents(documents, ids=ids)
-            
-            # Persist the vector store
-            self.vector_store.persist()
             
             vector_store_id = f"doc_{document_id}_{uuid.uuid4().hex[:8]}"
             

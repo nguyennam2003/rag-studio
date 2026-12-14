@@ -9,7 +9,6 @@ from fastapi.exceptions import RequestValidationError
 import uvicorn
 
 from .core.config import settings
-from .core.database import create_tables
 from .core.error_handler import (
     setup_error_logging,
     global_exception_handler,
@@ -73,10 +72,7 @@ async def startup_event():
     """Initialize application on startup."""
     logger.info(f"Starting {settings.project_name}")
     
-    # Create database tables
-    create_tables()
-    logger.info("Database tables created/verified")
-    
+    # Tables are created by Alembic migrations (alembic upgrade head)
     # Log configuration
     logger.info(f"Debug mode: {settings.debug}")
     logger.info(f"Allowed origins: {settings.allowed_origins}")

@@ -74,3 +74,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Backend virtualenv
+backend/.venv

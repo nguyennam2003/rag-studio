@@ -1,0 +1,48 @@
+# Direct dependencies. Compile with:
+#   docker run --rm -v "$PWD:/w" -w /w python:3.12-slim sh -c "pip install -q uv && uv pip compile requirements.in -o requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match"
+
+# FastAPI and server
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+python-multipart==0.0.6
+websockets
+
+# Database
+sqlalchemy==2.0.23
+alembic==1.12.1
+psycopg2-binary==2.9.9
+
+# AI and RAG
+langchain-core
+langchain-openai
+langchain-chroma
+langchain-text-splitters
+chromadb
+numpy>=1.26.0,<3
+sentence-transformers
+torch
+pyvi
+ragas
+
+# Document processing
+pypdf
+python-docx==1.1.0
+pandas
+openpyxl
+aiofiles==23.2.1
+
+# Security and auth
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+python-dotenv
+
+# Utilities
+pydantic>=2.8.2,<3
+pydantic-settings
+# starlette 0.27 TestClient needs httpx<0.28 (the app= kwarg was removed)
+httpx<0.28
+sentry-sdk[fastapi]==1.38.0
+
+# Testing
+pytest
+pytest-asyncio

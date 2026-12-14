@@ -10,7 +10,6 @@ from datetime import datetime
 # OpenAI and LangChain imports
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage, SystemMessage, AIMessage
-from langchain.callbacks import get_openai_callback
 
 from ..core.config import settings
 from .vector_store import vector_store_service
@@ -22,13 +21,8 @@ class LLMService:
     """Service for generating AI responses using OpenAI GPT with RAG."""
     
     def __init__(self):
-        self.chat_model = ChatOpenAI(
-            api_key=settings.openai_api_key,
-            model_name=settings.llm_model,
-            temperature=settings.llm_temperature,
-            max_completion_tokens=settings.llm_max_tokens,
-        )
-        
+        self._chat_model = None
+
         # System prompt for RAG-enhanced responses
         self.system_prompt = """You are a helpful AI assistant that answers questions based on provided context from documents. 
 
@@ -45,8 +39,26 @@ Context will be provided in the following format:
 [/CONTEXT]
 
 Always maintain a helpful and professional tone."""
-        
-        logger.info(f"LLM service initialized with {settings.llm_model}")
+
+    def _make_chat_model(self, **kwargs):
+        return ChatOpenAI(
+            api_key=settings.openrouter_api_key or settings.openai_api_key,
+            base_url=settings.openrouter_base_url if settings.openrouter_api_key else None,
+            model=settings.gemini_model_id if settings.openrouter_api_key else settings.llm_model,
+            **kwargs,
+        )
+
+    @property
+    def chat_model(self):
+        if self._chat_model is None:
+            self._chat_model = self._make_chat_model(
+                temperature=settings.llm_temperature,
+                max_completion_tokens=settings.llm_max_tokens,
+            )
+        return self._chat_model
+
+
+
     
     async def generate_response(
         self,
@@ -97,21 +109,15 @@ Always maintain a helpful and professional tone."""
             if temperature is not None:
                 model_kwargs['temperature'] = temperature
             
-            # Generate response with token tracking
-            with get_openai_callback() as cb:
-                if model_kwargs:
-                    # Create temporary model with custom parameters
-                    temp_model = ChatOpenAI(
-                        api_key=settings.openai_api_key,
-                        model_name=settings.llm_model,
-                        **model_kwargs
-                    )
-                    response = temp_model.invoke(messages)
-                else:
-                    response = self.chat_model.invoke(messages)
-                
-                tokens_used = cb.total_tokens
-                cost = cb.total_cost
+            # Generate response
+            if model_kwargs:
+                response = self._make_chat_model(**model_kwargs).invoke(messages)
+            else:
+                response = self.chat_model.invoke(messages)
+
+            usage = getattr(response, "usage_metadata", None) or {}
+            tokens_used = usage.get("total_tokens", 0)
+            cost = 0.0
             
             processing_time = round((time.time() - start_time) * 1000)  # milliseconds
             

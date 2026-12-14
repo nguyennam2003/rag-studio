@@ -1,17 +1,47 @@
-version: '3.8'
-
 services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: chatrag_db
+      POSTGRES_USER: rag
+      POSTGRES_PASSWORD: rag
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rag"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
     ports:
       - "7000:7000"
+    # backend/.env is optional. Put OPENROUTER_API_KEY there (never commit it).
     env_file:
-      - ./backend/.env
+      - path: ./backend/.env
+        required: false
+    environment:
+      DATABASE_URL: postgresql://rag:rag@postgres:5432/chatrag_db
+      ALLOWED_ORIGINS: '["http://localhost:6173","http://localhost:5173"]'
+    depends_on:
+      postgres:
+        condition: service_healthy
     volumes:
       - chroma_db:/app/chroma_db
-    command: uvicorn app.main:app --host 0.0.0.0 --port 7000
+      - uploads:/app/uploads
+      - hf_cache:/root/.cache/huggingface
+      - ./results:/app/results
+      - ./datasets:/app/datasets:ro
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 7000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:7000/api/v1/health/')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
 
   frontend:
     build:
@@ -20,7 +50,8 @@ services:
     ports:
       - "6173:6173"
     env_file:
-      - ./frontend/.env
+      - path: ./frontend/.env
+        required: false
     environment:
       - NODE_ENV=production
     command: npm run dev -- --host --port 6173
@@ -30,3 +61,6 @@ services:
 volumes:
   chroma_db:
     driver: local
+  pgdata:
+  uploads:
+  hf_cache:
