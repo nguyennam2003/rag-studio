@@ -1,0 +1,42 @@
+flowchart LR
+  UI["React UI<br/>(Chat, Documents, Settings, Evaluation)"]
+  API["FastAPI :7000<br/>REST + WebSocket"]
+  ING["Ingestion<br/>PDF / DOCX / TXT<br/>chunk 500 / overlap 100"]
+  RAG["RAG service<br/>answer() + prompt tiếng Việt<br/>+ citations"]
+  EVAL["Evaluation runner<br/>CLI + API"]
+  JUDGE["Ragas judge<br/>gpt-4o-mini via OpenRouter"]
+
+  subgraph EMB["Embedding adapters"]
+    E1["ada-002 (OpenRouter)"]
+    E2["bge-m3 (OpenRouter)"]
+    E3["PhoBERT SimCSE (local CPU)"]
+  end
+
+  subgraph LLM["LLM adapters (OpenRouter)"]
+    L1["llama3"]
+    L2["mistral"]
+    L3["gemini"]
+  end
+
+  subgraph VS["ChromaDB - collection riêng theo embedding"]
+    C1[("ada-002")]
+    C2[("bge-m3")]
+    C3[("phobert")]
+  end
+
+  PG[("PostgreSQL<br/>metadata, chat, evaluation runs")]
+  OUT["results/&lt;run_id&gt;/<br/>manifest.json, results.csv, summary.csv"]
+
+  UI -->|HTTP / WS| API
+  API --> ING
+  API --> RAG
+  API --> EVAL
+  ING --> EMB
+  EMB --> VS
+  RAG -->|retrieve top-k| VS
+  RAG --> LLM
+  EVAL --> RAG
+  EVAL --> JUDGE
+  EVAL --> OUT
+  EVAL --> PG
+  API --> PG

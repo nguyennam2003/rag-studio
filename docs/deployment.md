@@ -1,5 +1,7 @@
 # Deployment Guide
 
+> **Lưu ý (RAG Studio):** tài liệu này là hướng dẫn gốc của dự án Chat-RAG-Assistant (triển khai không dùng Docker) và một số chi tiết đã cũ: hiện dùng `OPENROUTER_API_KEY` thay cho `OPENAI_API_KEY`, `ALLOWED_ORIGINS` là danh sách JSON, backend Compose chạy cổng 7000. Để chạy đúng cấu hình hiện tại, xem phần "Quick start (Docker Compose)" trong `README.md`; biến môi trường đầy đủ ở `backend/.env.example`.
+
 This document describes how to deploy the Chat Assistant with RAG to a production-like environment.
 
 ## Prerequisites

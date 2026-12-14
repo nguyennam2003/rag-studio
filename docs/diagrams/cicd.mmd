@@ -1,0 +1,17 @@
+flowchart LR
+  T["push / pull_request"] --> CK["checkout"]
+  subgraph BE["Job backend (Python 3.12)"]
+    B1["pip install<br/>(torch CPU)"] --> B2["flake8<br/>E9,F63,F7,F82"] --> B3["pytest -q -W ignore"]
+  end
+  subgraph FE["Job frontend (Node 20)"]
+    F1["npm ci"] --> F2["npm run build"]
+  end
+  subgraph DB["Job docker-build (needs backend + frontend)"]
+    D1["docker build backend"] --> D2["docker build frontend"]
+  end
+  CK --> BE
+  CK --> FE
+  BE --> DB
+  FE --> DB
+  DB -.-> X["Release / GHCR / smoke gate / deploy<br/>(chưa triển khai: deploy thủ công bằng Docker Compose)"]
+  style X stroke-dasharray: 5 5,fill:#f5f5f5,color:#666
