@@ -3,74 +3,85 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
-    /* Warm dark theme as default */
-    --background: 25 25% 8%;
-    --foreground: 30 15% 85%;
+  :root,
+  .dark {
+    /* Refined Slate-Zinc Dark Theme (default) */
+    --background: 224 20% 8%;
+    --foreground: 210 20% 94%;
 
-    --card: 25 20% 12%;
-    --card-foreground: 30 15% 85%;
+    --card: 224 18% 11%;
+    --card-foreground: 210 20% 94%;
 
-    --popover: 25 20% 12%;
-    --popover-foreground: 30 15% 85%;
+    --popover: 224 18% 12%;
+    --popover-foreground: 210 20% 94%;
 
-    --primary: 25 95% 60%;
-    --primary-foreground: 25 25% 8%;
+    --primary: 217 91% 60%;
+    --primary-foreground: 222 47% 11%;
 
-    --secondary: 25 15% 18%;
-    --secondary-foreground: 30 15% 85%;
+    --secondary: 222 16% 17%;
+    --secondary-foreground: 210 20% 92%;
 
-    --muted: 25 15% 15%;
-    --muted-foreground: 30 8% 55%;
+    --muted: 222 16% 15%;
+    --muted-foreground: 215 15% 63%;
 
-    --accent: 25 80% 55%;
-    --accent-foreground: 25 25% 8%;
+    --accent: 222 18% 19%;
+    --accent-foreground: 210 20% 96%;
 
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 30 15% 85%;
+    --destructive: 0 72% 55%;
+    --destructive-foreground: 210 40% 98%;
 
-    --border: 25 15% 20%;
-    --input: 25 15% 18%;
-    --ring: 25 95% 60%;
+    --border: 222 15% 20%;
+    --input: 222 15% 22%;
+    --ring: 217 91% 60%;
 
-    --radius: 0.5rem;
+    --radius: 0.625rem;
   }
 
   .light {
-    /* Light theme */
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
+    /* Clean Neutral Studio Light Theme */
+    --background: 210 20% 98%;
+    --foreground: 222 47% 11%;
 
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
+    --card-foreground: 222 47% 11%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
+    --popover-foreground: 222 47% 11%;
 
-    --primary: 25 95% 50%;
+    --primary: 221 83% 53%;
     --primary-foreground: 210 40% 98%;
 
-    --secondary: 210 40% 96%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
+    --secondary: 214 25% 94%;
+    --secondary-foreground: 222 47% 14%;
 
-    --muted: 210 40% 96%;
-    --muted-foreground: 215.4 16.3% 46.9%;
+    --muted: 214 25% 95%;
+    --muted-foreground: 215 16% 44%;
 
-    --accent: 25 80% 55%;
-    --accent-foreground: 210 40% 98%;
+    --accent: 214 30% 93%;
+    --accent-foreground: 222 47% 11%;
 
-    --destructive: 0 84.2% 60.2%;
+    --destructive: 0 84% 55%;
     --destructive-foreground: 210 40% 98%;
 
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 25 95% 50%;
+    --border: 214 20% 88%;
+    --input: 214 20% 86%;
+    --ring: 221 83% 53%;
+
+    --radius: 0.625rem;
   }
 }
 
 @layer base {
   * {
     @apply border-border;
+  }
+  html {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  code, pre, .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }
   body {
     @apply bg-background text-foreground;
@@ -80,6 +91,7 @@
 /* Custom scrollbar styles */
 .scrollbar-thin::-webkit-scrollbar {
   width: 6px;
+  height: 6px;
 }
 
 .scrollbar-thin::-webkit-scrollbar-track {
@@ -94,89 +106,79 @@
   @apply bg-muted-foreground/40;
 }
 
-/* Chat message animations */
-.message-enter {
-  opacity: 0;
-  transform: translateY(20px);
-}
-
-.message-enter-active {
-  opacity: 1;
-  transform: translateY(0);
-  transition: opacity 300ms, transform 300ms;
-}
-
-/* Typing indicator animation */
-.typing-dot {
-  animation: typing 1.5s ease-in-out infinite;
-}
-
-.typing-dot:nth-child(2) {
-  animation-delay: 0.2s;
-}
-
-.typing-dot:nth-child(3) {
-  animation-delay: 0.4s;
-}
-
-/* File upload drag styles */
-.drag-over {
-  @apply border-primary bg-primary/5;
+/* Reduced motion support */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* Markdown content styles */
 .markdown-content {
-  @apply text-sm leading-relaxed;
+  @apply text-sm leading-relaxed break-words;
 }
 
 .markdown-content h1,
 .markdown-content h2,
 .markdown-content h3,
-.markdown-content h4,
-.markdown-content h5,
-.markdown-content h6 {
-  @apply font-semibold mt-4 mb-2;
+.markdown-content h4 {
+  @apply font-semibold mt-4 mb-2 text-foreground;
 }
 
-.markdown-content h1 {
-  @apply text-xl;
-}
-
-.markdown-content h2 {
-  @apply text-lg;
-}
-
-.markdown-content h3 {
-  @apply text-base;
-}
+.markdown-content h1 { @apply text-lg; }
+.markdown-content h2 { @apply text-base; }
+.markdown-content h3 { @apply text-sm; }
 
 .markdown-content p {
-  @apply mb-3;
+  @apply mb-2.5 last:mb-0;
 }
 
 .markdown-content ul,
 .markdown-content ol {
-  @apply ml-4 mb-3;
+  @apply ml-5 mb-2.5 space-y-1;
+}
+
+.markdown-content ul {
+  @apply list-disc;
+}
+
+.markdown-content ol {
+  @apply list-decimal;
 }
 
 .markdown-content li {
-  @apply mb-1;
+  @apply leading-relaxed;
 }
 
 .markdown-content code {
-  @apply bg-muted px-1 py-0.5 rounded text-xs font-mono;
+  @apply bg-background/60 border border-border/60 px-1.5 py-0.5 rounded text-xs font-mono;
 }
 
 .markdown-content pre {
-  @apply bg-muted p-3 rounded-md overflow-x-auto mb-3;
+  @apply bg-background/80 border border-border p-3 rounded-lg overflow-x-auto my-2.5;
 }
 
 .markdown-content pre code {
-  @apply bg-transparent p-0;
+  @apply bg-transparent border-0 p-0;
 }
 
 .markdown-content blockquote {
-  @apply border-l-4 border-muted-foreground/20 pl-4 italic mb-3;
+  @apply border-l-2 border-primary/50 pl-3 italic text-muted-foreground my-2.5;
+}
+
+.markdown-content table {
+  @apply w-full border-collapse text-xs my-3 rounded-md overflow-hidden border;
+}
+
+.markdown-content th,
+.markdown-content td {
+  @apply border border-border px-2.5 py-1.5 text-left;
+}
+
+.markdown-content th {
+  @apply bg-muted/60 font-semibold;
 }
 
 .markdown-content a {

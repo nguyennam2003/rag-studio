@@ -152,6 +152,7 @@ class ChatRequest(BaseModel):
     embedding_model: Optional[str] = None  # registry key; None -> settings.default_embedding
     llm_model: Optional[str] = None  # registry key; None -> settings.default_llm
     top_k: int = Field(5, ge=1, le=10)
+    document_ids: Optional[List[int]] = None  # optional scope filter; None/empty = all docs
 
 
 class ChatResponse(BaseModel):

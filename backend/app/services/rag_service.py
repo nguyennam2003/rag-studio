@@ -87,6 +87,7 @@ def answer(
     top_k: int = 5,
     corpus: str = "default",
     history: Optional[List[dict]] = None,
+    document_ids: Optional[List[int]] = None,
 ) -> AnswerResult:
     """Retrieve top-k chunks from the embedding's index and answer with the chosen LLM.
 
@@ -111,8 +112,9 @@ def answer(
             total_ms=(time.perf_counter() - t0) * 1000, generated=generated, tokens_used=tokens,
         )
 
+    doc_ids = [int(i) for i in document_ids] if document_ids else None
     try:
-        hits = vector_store_service.search(corpus, embedding_key, question, top_k)
+        hits = vector_store_service.search(corpus, embedding_key, question, top_k, document_ids=doc_ids)
     except registry.ModelNotConfiguredError:
         raise
     except Exception as e:
@@ -120,8 +122,13 @@ def answer(
     retrieval_ms = (time.perf_counter() - t0) * 1000
 
     if not hits:
+        empty_msg = (
+            f"Các tài liệu đã chọn chưa có dữ liệu được lập chỉ mục cho embedding {embedding_key}."
+            if doc_ids
+            else f"Chưa có tài liệu nào được lập chỉ mục cho embedding {embedding_key}."
+        )
         return result(
-            f"Chưa có tài liệu nào được lập chỉ mục cho embedding {embedding_key}.",
+            empty_msg,
             [], [], retrieval_ms, 0.0, False,
         )
 

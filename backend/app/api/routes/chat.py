@@ -152,6 +152,7 @@ async def process_chat(
         chat_request.top_k,
         "default",
         history,
+        chat_request.document_ids,
     )
 
     ai_message = Message(
@@ -401,7 +402,8 @@ async def websocket_endpoint(
         "temperature": 0.7,      // optional (ignored)
         "embedding_model": "bge-m3",  // optional registry key
         "llm_model": "gemini",        // optional registry key
-        "top_k": 5                    // optional, 1-10
+        "top_k": 5,                   // optional, 1-10
+        "document_ids": [1, 2]        // optional, null/empty = all documents
     }
     """
     await manager.connect(websocket, session_id)
@@ -427,6 +429,7 @@ async def websocket_endpoint(
                             embedding_model=message_data.get("embedding_model"),
                             llm_model=message_data.get("llm_model"),
                             top_k=message_data.get("top_k") or 5,
+                            document_ids=message_data.get("document_ids"),
                         )
                     except (KeyError, ValidationError) as e:
                         await manager.send_personal_message(

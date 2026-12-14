@@ -126,9 +126,13 @@ class ApiService {
   }
 
   async reindexDocuments(documentIds?: number[]): Promise<any> {
-    const response = await this.api.post('/documents/reindex', {
-      document_ids: documentIds
-    })
+    const response = await this.api.post('/documents/reindex', documentIds ?? null)
+    return response.data
+  }
+
+  async indexDocument(documentId: number, embedding?: string): Promise<any> {
+    const params = embedding ? { embedding } : undefined
+    const response = await this.api.post(`/documents/${documentId}/index`, null, { params })
     return response.data
   }
 
@@ -249,6 +253,23 @@ class ApiService {
 
   async getEvaluationRun(runId: string): Promise<EvaluationRunInfo> {
     const response = await this.api.get(`/evaluations/${runId}`)
+    return response.data
+  }
+
+  async getEvaluationResults(
+    runId: string,
+    embedding?: string,
+    llm?: string
+  ): Promise<any[]> {
+    const params: Record<string, string> = {}
+    if (embedding) params.embedding = embedding
+    if (llm) params.llm = llm
+    const response = await this.api.get(`/evaluations/${runId}/results`, { params })
+    return response.data
+  }
+
+  async ingestBenchmarkCorpus(): Promise<{ status: string; embeddings: string[] }> {
+    const response = await this.api.post('/evaluations/ingest')
     return response.data
   }
 

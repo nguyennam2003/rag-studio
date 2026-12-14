@@ -1,8 +1,8 @@
 /**
  * Typing indicator component for showing when AI is responding
  */
-import React from 'react'
 import { motion } from 'framer-motion'
+import { Bot } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 interface TypingIndicatorProps {
@@ -12,52 +12,29 @@ interface TypingIndicatorProps {
 export function TypingIndicator({ className }: TypingIndicatorProps) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -20 }}
-      transition={{ duration: 0.3 }}
-      className={cn("flex gap-3 max-w-4xl mr-auto", className)}
+      exit={{ opacity: 0, y: -8 }}
+      transition={{ duration: 0.2 }}
+      className={cn('flex gap-3 max-w-4xl mr-auto', className)}
     >
-      {/* AI Avatar */}
-      <div className="flex-shrink-0 w-8 h-8 rounded-full bg-muted text-muted-foreground flex items-center justify-center text-sm font-medium">
-        AI
+      <div className="shrink-0 w-8 h-8 rounded-full bg-primary/12 text-primary border border-primary/20 flex items-center justify-center">
+        <Bot className="w-4 h-4" aria-hidden="true" />
       </div>
 
-      {/* Typing animation */}
       <div className="flex-1">
-        <div className="inline-block bg-muted text-foreground p-3 rounded-lg">
-          <div className="flex items-center gap-1">
-            <div className="flex gap-1">
-              <motion.div
-                className="w-2 h-2 bg-muted-foreground/60 rounded-full"
-                animate={{ scale: [1, 1.2, 1] }}
-                transition={{
-                  duration: 1.5,
-                  repeat: Infinity,
-                  delay: 0
-                }}
+        <div className="inline-flex items-center gap-2.5 bg-card border px-3.5 py-2.5 rounded-2xl rounded-tl-sm shadow-xs">
+          <div className="flex gap-1" aria-hidden="true">
+            {[0, 0.2, 0.4].map((delay, idx) => (
+              <motion.span
+                key={idx}
+                className="w-1.5 h-1.5 bg-primary/70 rounded-full"
+                animate={{ scale: [1, 1.3, 1], opacity: [0.5, 1, 0.5] }}
+                transition={{ duration: 1.2, repeat: Infinity, delay }}
               />
-              <motion.div
-                className="w-2 h-2 bg-muted-foreground/60 rounded-full"
-                animate={{ scale: [1, 1.2, 1] }}
-                transition={{
-                  duration: 1.5,
-                  repeat: Infinity,
-                  delay: 0.2
-                }}
-              />
-              <motion.div
-                className="w-2 h-2 bg-muted-foreground/60 rounded-full"
-                animate={{ scale: [1, 1.2, 1] }}
-                transition={{
-                  duration: 1.5,
-                  repeat: Infinity,
-                  delay: 0.4
-                }}
-              />
-            </div>
-            <span className="text-xs text-muted-foreground ml-2">AI is thinking...</span>
+            ))}
           </div>
+          <span className="text-xs text-muted-foreground">Đang truy xuất &amp; tổng hợp câu trả lời...</span>
         </div>
       </div>
     </motion.div>

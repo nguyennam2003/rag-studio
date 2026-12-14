@@ -1,9 +1,9 @@
 /**
  * Main chat interface component
  */
-import React, { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useCallback } from 'react'
 import { AnimatePresence } from 'framer-motion'
-import { AlertCircle, RefreshCw } from 'lucide-react'
+import { AlertCircle, RefreshCw, Sparkles, Files, Wifi, WifiOff, ArrowRight } from 'lucide-react'
 import { MessageBubble } from './MessageBubble'
 import { TypingIndicator } from './TypingIndicator'
 import { InputArea } from './InputArea'
@@ -12,6 +12,8 @@ import { Button } from '@/components/ui/button'
 import { useChatStore } from '@/stores/chatStore'
 import { useDocumentStore } from '@/stores/documentStore'
 import { useSettingsStore } from '@/stores/settingsStore'
+import { useAppStore } from '@/stores/appStore'
+import { toast } from '@/stores/toastStore'
 import { webSocketService } from '@/services/websocket'
 import { apiService } from '@/services/api'
 import { Message, MessageRole, MessageType } from '@/types'
@@ -21,10 +23,17 @@ interface ChatInterfaceProps {
   className?: string
 }
 
+const SAMPLE_PROMPTS = [
+  'Tóm tắt những quy định chính trong các tài liệu đã tải lên.',
+  'Điều kiện xét miễn giảm học phí gồm những trường hợp nào?',
+  'Quy chế đánh giá kết quả rèn luyện sinh viên quy định ra sao?',
+  'Sinh viên cần đạt điều kiện gì để tốt nghiệp đại học?'
+]
+
 export function ChatInterface({ className }: ChatInterfaceProps) {
   const scrollAreaRef = useRef<HTMLDivElement>(null)
-  const [connectionStatus, setConnectionStatus] = useState<string>('disconnected')
-  
+  const [connectionStatus, setConnectionStatus] = useState<'connected' | 'connecting' | 'disconnected'>('connecting')
+
   const {
     messages,
     currentConversation,
@@ -35,15 +44,17 @@ export function ChatInterface({ className }: ChatInterfaceProps) {
     addMessage,
     updateConversation,
     setCurrentConversation,
+    assignPendingMessagesToConversation,
     setLoading,
     setTyping,
     setError,
     getCurrentMessages
   } = useChatStore()
 
-  const { getSelectedDocuments } = useDocumentStore()
+  const { getDocumentStats } = useDocumentStore()
+  const { setCurrentView } = useAppStore()
+  const docStats = getDocumentStats()
 
-  // Auto-scroll to bottom when new messages arrive
   const scrollToBottom = () => {
     if (scrollAreaRef.current) {
       const scrollElement = scrollAreaRef.current.querySelector('[data-radix-scroll-area-viewport]')
@@ -57,69 +68,77 @@ export function ChatInterface({ className }: ChatInterfaceProps) {
     scrollToBottom()
   }, [messages, isTyping])
 
-  // Initialize WebSocket connection
-  useEffect(() => {
-    const connectWebSocket = () => {
-      webSocketService.connect(sessionId, {
-        onConnect: () => {
-          setConnectionStatus('connected')
-          setError(undefined)
-        },
-        onDisconnect: () => {
-          setConnectionStatus('disconnected')
-        },
-        onMessage: (message: Message) => {
-          // Fix conversation_id mismatch - use currentConversation.id if available
-          const conversationId = currentConversation?.id || message.conversation_id || 1
-          const correctedMessage = {
-            ...message,
-            conversation_id: conversationId
-          }
-          
-          addMessage(correctedMessage)
-          setTyping(false)
-          setLoading(false)
-        },
-        onTypingStart: () => {
-          setTyping(true)
-        },
-        onTypingStop: () => {
-          setTyping(false)
-        },
-        onError: (error: string) => {
-          // Provider/pipeline error while waiting for an answer: show it in the thread
-          const st = useChatStore.getState()
-          if (st.isLoading) {
-            addMessage({
-              id: Date.now() + 1,
-              conversation_id: st.currentConversation?.id || 0,
-              content: error,
-              role: MessageRole.ASSISTANT,
-              message_type: MessageType.ERROR,
-              created_at: new Date().toISOString()
-            })
-          }
-          setError(error)
-          setTyping(false)
-          setLoading(false)
-        },
-        onConversationUpdate: (conversation) => {
-          updateConversation(conversation.id, conversation)
-          
-          // Set as current conversation if none exists
-          if (!currentConversation) {
-            setCurrentConversation(conversation)
-          }
+  const connectWebSocket = useCallback(() => {
+    setConnectionStatus('connecting')
+    webSocketService.connect(sessionId, {
+      onConnect: () => {
+        setConnectionStatus('connected')
+        setError(undefined)
+      },
+      onDisconnect: () => {
+        setConnectionStatus('disconnected')
+      },
+      onMessage: (message: Message) => {
+        const st = useChatStore.getState()
+        const conversationId = st.currentConversation?.id || message.conversation_id || 0
+        if (conversationId && !st.currentConversation) {
+          assignPendingMessagesToConversation(conversationId)
         }
-      })
-    }
+        addMessage({
+          ...message,
+          conversation_id: conversationId
+        })
+        setTyping(false)
+        setLoading(false)
+      },
+      onTypingStart: () => {
+        setTyping(true)
+      },
+      onTypingStop: () => {
+        setTyping(false)
+      },
+      onError: (errMsg: string) => {
+        const st = useChatStore.getState()
+        if (st.isLoading) {
+          addMessage({
+            id: Date.now() + 1,
+            conversation_id: st.currentConversation?.id || 0,
+            content: errMsg,
+            role: MessageRole.ASSISTANT,
+            message_type: MessageType.ERROR,
+            created_at: new Date().toISOString()
+          })
+        }
+        setError(errMsg)
+        setTyping(false)
+        setLoading(false)
+      },
+      onConversationUpdate: (conversation) => {
+        const st = useChatStore.getState()
+        assignPendingMessagesToConversation(conversation.id)
+        updateConversation(conversation.id, conversation)
+        if (!st.currentConversation) {
+          setCurrentConversation(conversation)
+        }
+      }
+    })
+  }, [
+    sessionId,
+    addMessage,
+    assignPendingMessagesToConversation,
+    setCurrentConversation,
+    setError,
+    setLoading,
+    setTyping,
+    updateConversation
+  ])
 
+  useEffect(() => {
     connectWebSocket()
-
     return () => {
       webSocketService.disconnect()
     }
-  }, [sessionId])
+  }, [connectWebSocket])
 
   const handleSendMessage = async (messageContent: string) => {
     if (!messageContent.trim() || isLoading) return
@@ -128,169 +147,218 @@ export function ChatInterface({ className }: ChatInterfaceProps) {
       setLoading(true)
       setError(undefined)
       const { embeddingModel, llmModel, topK } = useSettingsStore.getState()
+      const { scopedDocumentIds } = useChatStore.getState()
+      const { documents } = useDocumentStore.getState()
+      const validIds = new Set(documents.map((d) => d.id))
+      const documentIds = scopedDocumentIds.filter((id) => validIds.has(id))
+      const convId = currentConversation?.id
 
-      // Create user message
       const userMessage: Message = {
         id: Date.now(),
-        conversation_id: currentConversation?.id || 0,
+        conversation_id: convId || 0,
         content: messageContent,
         role: MessageRole.USER,
         message_type: MessageType.TEXT,
         created_at: new Date().toISOString()
       }
 
-      // Add user message immediately
       addMessage(userMessage)
-      
+
       if (webSocketService.isConnected()) {
-        webSocketService.sendMessage(
-          messageContent,
-          currentConversation?.id,
-          {
-            useRag: true,
-            embeddingModel,
-            llmModel,
-            topK
-          }
-        )
+        webSocketService.sendMessage(messageContent, convId, {
+          useRag: true,
+          embeddingModel,
+          llmModel,
+          topK,
+          documentIds: documentIds.length > 0 ? documentIds : undefined
+        })
       } else {
         const response = await apiService.sendMessage({
           message: messageContent,
-          conversation_id: currentConversation?.id,
+          conversation_id: convId,
           session_id: sessionId,
           use_rag: true,
           embedding_model: embeddingModel,
           llm_model: llmModel,
-          top_k: topK
+          top_k: topK,
+          document_ids: documentIds.length > 0 ? documentIds : undefined
         })
 
-        console.log('📥 REST API response:', response)
-        addMessage(response.message)
         if (response.conversation) {
+          assignPendingMessagesToConversation(response.conversation.id)
           updateConversation(response.conversation.id, response.conversation)
+          if (!currentConversation) {
+            setCurrentConversation(response.conversation)
+          }
         }
+        addMessage(response.message)
         setLoading(false)
-        console.log('✅ REST API message processed successfully')
       }
-
-    } catch (error) {
-      console.error('❌ Error in handleSendMessage:', error)
-      console.error('Error details:', {
-        name: (error as any)?.name,
-        message: (error as any)?.message,
-        stack: (error as any)?.stack,
-        cause: (error as any)?.cause
-      })
-      setError(apiService.handleApiError(error))
+    } catch (err) {
+      const msg = apiService.handleApiError(err)
+      setError(msg)
       setLoading(false)
     }
   }
 
-  const handleRetry = () => {
-    if (connectionStatus === 'disconnected') {
-      webSocketService.connect(sessionId, {
-        onConnect: () => setConnectionStatus('connected'),
-        onDisconnect: () => setConnectionStatus('disconnected'),
-        onError: (error) => setError(error)
-      })
-    }
-  }
-
   const handleCopyMessage = (content: string) => {
-    navigator.clipboard.writeText(content)
-    // TODO: Show toast notification
+    void navigator.clipboard.writeText(content)
+    toast.success('Đã sao chép nội dung')
   }
 
   const currentMessages = getCurrentMessages()
   const hasMessages = currentMessages.length > 0
 
   return (
-    <div className={cn("flex flex-col h-full", className)}>
-      {/* Connection status */}
-      {connectionStatus !== 'connected' && (
-        <div className="bg-yellow-50 dark:bg-yellow-900/20 border-b border-yellow-200 dark:border-yellow-800 px-4 py-2">
-          <div className="flex items-center justify-between max-w-4xl mx-auto">
-            <div className="flex items-center gap-2 text-sm text-yellow-800 dark:text-yellow-200">
-              <AlertCircle className="w-4 h-4" />
-              <span>
-                {connectionStatus === 'connecting' ? 'Connecting...' : 'Connection lost. Using fallback mode.'}
-              </span>
-            </div>
-            {connectionStatus === 'disconnected' && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleRetry}
-                className="h-6 px-2 text-xs"
-              >
-                <RefreshCw className="w-3 h-3 mr-1" />
-                Retry
-              </Button>
-            )}
-          </div>
+    <div className={cn('flex flex-col h-full bg-background', className)}>
+      {/* Status strip */}
+      <div className="px-4 py-1.5 border-b bg-muted/30 flex items-center justify-between text-xs">
+        <div className="flex items-center gap-2 text-muted-foreground min-w-0">
+          {currentConversation ? (
+            <span className="truncate font-medium text-foreground/80">
+              {currentConversation.title || 'Cuộc trò chuyện đang mở'}
+            </span>
+          ) : (
+            <span>Cuộc trò chuyện mới</span>
+          )}
         </div>
-      )}
 
-      {/* Error display */}
+        <div className="flex items-center gap-2 shrink-0">
+          {connectionStatus === 'connected' ? (
+            <span className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
+              <Wifi className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Realtime</span>
+            </span>
+          ) : (
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
+                <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{connectionStatus === 'connecting' ? 'Đang kết nối...' : 'Chế độ REST dự phòng'}</span>
+              </span>
+              {connectionStatus === 'disconnected' && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={connectWebSocket}
+                  className="h-6 px-2 text-[11px]"
+                >
+                  <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                  Kết nối lại
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Error Banner */}
       {error && (
-        <div className="bg-red-50 dark:bg-red-900/20 border-b border-red-200 dark:border-red-800 px-4 py-2">
-          <div className="flex items-center gap-2 max-w-4xl mx-auto text-sm text-red-800 dark:text-red-200">
-            <AlertCircle className="w-4 h-4" />
-            <span>{error}</span>
+        <div className="bg-destructive/10 border-b border-destructive/30 px-4 py-2">
+          <div className="flex items-center gap-2 max-w-4xl mx-auto text-xs sm:text-sm text-destructive">
+            <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="flex-1">{error}</span>
             <Button
+              type="button"
               variant="ghost"
               size="sm"
               onClick={() => setError(undefined)}
-              className="ml-auto h-6 px-2 text-xs"
+              className="h-7 px-2 text-xs"
             >
-              Dismiss
+              Đóng
             </Button>
           </div>
         </div>
       )}
 
-      {/* Messages area */}
-      <div className="flex-1 overflow-hidden">
+      {/* Messages Area */}
+      <div className="flex-1 min-h-0 overflow-hidden">
         <ScrollArea ref={scrollAreaRef} className="h-full">
-          <div className="max-w-4xl mx-auto px-4 py-4">
-            {!hasMessages && (
-              <div className="flex flex-col items-center justify-center h-full min-h-[400px] text-center">
-                <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4">
-                  <span className="text-2xl font-bold text-muted-foreground">AI</span>
+          <div className="max-w-4xl mx-auto px-4 py-6">
+            {!hasMessages ? (
+              <div className="flex flex-col items-center justify-center min-h-[380px] text-center space-y-6">
+                <div className="space-y-3 max-w-lg">
+                  <div className="w-12 h-12 rounded-2xl bg-primary/12 text-primary border border-primary/20 flex items-center justify-center mx-auto">
+                    <Sparkles className="w-6 h-6" aria-hidden="true" />
+                  </div>
+                  <h2 className="text-xl font-semibold tracking-tight">
+                    Trợ lý Hỏi đáp Tài liệu RAG Studio
+                  </h2>
+                  <p className="text-sm text-muted-foreground leading-relaxed">
+                    Đặt câu hỏi bằng tiếng Việt dựa trên kho tài liệu nội bộ. Hệ thống sẽ truy xuất các đoạn liên quan và trả lời kèm trích dẫn nguồn chính xác.
+                  </p>
                 </div>
-                <h2 className="text-xl font-semibold mb-2">Welcome to Chat RAG Assistant</h2>
-                <p className="text-muted-foreground max-w-md">
-                  Ask questions about your uploaded documents or start a general conversation. 
-                  I'll use your documents to provide more accurate and contextual responses.
-                </p>
+
+                {/* Readiness prompt when no documents are processed */}
+                {docStats.processed === 0 && (
+                  <div className="w-full max-w-lg rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-left">
+                    <div className="flex items-start gap-2.5">
+                      <Files className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+                      <div className="text-xs">
+                        <div className="font-medium text-foreground">Chưa có tài liệu nào được lập chỉ mục</div>
+                        <p className="text-muted-foreground mt-0.5">
+                          Tải lên tệp PDF, DOCX hoặc TXT để trợ lý có dữ liệu trả lời chính xác.
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="shrink-0"
+                      onClick={() => setCurrentView('documents')}
+                    >
+                      Quản lý tài liệu
+                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    </Button>
+                  </div>
+                )}
+
+                {/* Sample Prompts */}
+                <div className="w-full max-w-2xl space-y-2">
+                  <div className="text-xs font-medium text-muted-foreground">Gợi ý câu hỏi nhanh</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-left">
+                    {SAMPLE_PROMPTS.map((prompt) => (
+                      <button
+                        key={prompt}
+                        type="button"
+                        disabled={isLoading}
+                        onClick={() => void handleSendMessage(prompt)}
+                        className="p-3 rounded-xl border bg-card hover:bg-accent hover:border-primary/40 text-xs leading-relaxed text-foreground/90 transition-colors text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                      >
+                        {prompt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-5 pb-4">
+                <AnimatePresence>
+                  {currentMessages.map((message) => (
+                    <MessageBubble
+                      key={message.id}
+                      message={message}
+                      onCopy={handleCopyMessage}
+                    />
+                  ))}
+                </AnimatePresence>
+
+                {isTyping && <TypingIndicator />}
               </div>
             )}
-
-            <div className="space-y-6 pb-4">
-              <AnimatePresence>
-                {currentMessages.map((message) => (
-                  <MessageBubble
-                    key={message.id}
-                    message={message}
-                    onCopy={handleCopyMessage}
-                  />
-                ))}
-              </AnimatePresence>
-
-              {isTyping && <TypingIndicator />}
-            </div>
           </div>
         </ScrollArea>
       </div>
 
-      {/* Input area */}
+      {/* Composer */}
       <InputArea
-        onSendMessage={handleSendMessage}
+        onSendMessage={(msg) => void handleSendMessage(msg)}
         disabled={isLoading}
         placeholder={
-          currentConversation 
-            ? "Continue the conversation..." 
-            : "Start a new conversation..."
+          currentConversation
+            ? 'Nhập câu hỏi tiếp theo...'
+            : 'Nhập câu hỏi về tài liệu của bạn...'
         }
       />
     </div>

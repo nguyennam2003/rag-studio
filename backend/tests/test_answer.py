@@ -186,3 +186,75 @@ def test_detailed_health_never_calls_llm(client, db, monkeypatch):
     comps = r.json()["components"]
     assert comps["database"] == "healthy" and comps["vector_store"] == "healthy"
     assert "models" in comps
+
+
+def test_answer_filters_by_document_ids(db, fake_models, all_configured, tmp_path):
+    _wipe_chroma()
+    f1 = tmp_path / "doc_a.txt"
+    f2 = tmp_path / "doc_b.txt"
+    f1.write_text("Quy định học phí ngành Công nghệ thông tin là 15 triệu đồng mỗi học kỳ.", encoding="utf-8")
+    f2.write_text("Quy định học phí ngành Ngôn ngữ Anh là 12 triệu đồng mỗi học kỳ.", encoding="utf-8")
+
+    d1 = Document(
+        filename="doc_a.txt", original_filename="doc_a.txt", file_path=str(f1),
+        file_size=f1.stat().st_size, file_type=".txt", mime_type="text/plain",
+    )
+    d2 = Document(
+        filename="doc_b.txt", original_filename="doc_b.txt", file_path=str(f2),
+        file_size=f2.stat().st_size, file_type=".txt", mime_type="text/plain",
+    )
+    db.add_all([d1, d2])
+    db.commit()
+    db.refresh(d1)
+    db.refresh(d2)
+    index_document(db, d1.id)
+    index_document(db, d2.id)
+
+    try:
+        r_only_b = answer("Học phí là bao nhiêu?", "bge-m3", "gemini", top_k=5, document_ids=[d2.id])
+        assert len(r_only_b.sources) == 1
+        assert r_only_b.sources[0].document_id == d2.id
+        assert r_only_b.sources[0].filename == "doc_b.txt"
+
+        r_all = answer("Học phí là bao nhiêu?", "bge-m3", "gemini", top_k=5)
+        assert {s.document_id for s in r_all.sources} == {d1.id, d2.id}
+    finally:
+        _wipe_chroma()
+
+
+def test_chat_endpoint_filters_by_document_ids(client, db, fake_models, all_configured, tmp_path):
+    _wipe_chroma()
+    f1 = tmp_path / "alpha.txt"
+    f2 = tmp_path / "beta.txt"
+    f1.write_text("Tài liệu Alpha nói về quy chế thi cử.", encoding="utf-8")
+    f2.write_text("Tài liệu Beta nói về quy chế học bổng.", encoding="utf-8")
+
+    d1 = Document(
+        filename="alpha.txt", original_filename="alpha.txt", file_path=str(f1),
+        file_size=f1.stat().st_size, file_type=".txt", mime_type="text/plain",
+    )
+    d2 = Document(
+        filename="beta.txt", original_filename="beta.txt", file_path=str(f2),
+        file_size=f2.stat().st_size, file_type=".txt", mime_type="text/plain",
+    )
+    db.add_all([d1, d2])
+    db.commit()
+    db.refresh(d1)
+    db.refresh(d2)
+    index_document(db, d1.id)
+    index_document(db, d2.id)
+
+    try:
+        resp = client.post("/api/v1/chat/send", json={
+            "message": "Quy chế là gì?",
+            "embedding_model": "bge-m3",
+            "llm_model": "gemini",
+            "top_k": 5,
+            "document_ids": [d1.id],
+        })
+        assert resp.status_code == 200
+        sources = resp.json()["message"]["sources_used"]
+        assert len(sources) == 1
+        assert sources[0]["document_id"] == d1.id
+    finally:
+        _wipe_chroma()

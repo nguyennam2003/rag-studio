@@ -116,6 +116,7 @@ class WebSocketService {
       embeddingModel?: string
       llmModel?: string
       topK?: number
+      documentIds?: number[]
     } = {}
   ) {
     console.log('🔄 WebSocket sendMessage called:', { message, conversationId, options })
@@ -138,7 +139,8 @@ class WebSocketService {
       temperature: options.temperature,
       embedding_model: options.embeddingModel,
       llm_model: options.llmModel,
-      top_k: options.topK
+      top_k: options.topK,
+      document_ids: options.documentIds && options.documentIds.length > 0 ? options.documentIds : undefined
     }
 
     console.log('📤 Sending WebSocket payload:', payload)

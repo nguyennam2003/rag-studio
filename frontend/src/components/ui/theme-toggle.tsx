@@ -4,21 +4,23 @@ import { useTheme } from "@/contexts/ThemeContext"
 
 export function ThemeToggle() {
   const { theme, toggleTheme } = useTheme()
+  const isDark = theme === "dark"
 
   return (
     <Button
+      type="button"
       variant="ghost"
-      size="sm"
+      size="icon"
       onClick={toggleTheme}
-      className="h-8 w-8 px-0"
-      title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+      className="h-9 w-9 rounded-lg"
+      title={isDark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
+      aria-label={isDark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
     >
-      {theme === 'dark' ? (
-        <Sun className="h-[1.2rem] w-[1.2rem] transition-all" />
+      {isDark ? (
+        <Sun className="h-4 w-4 text-amber-400 transition-transform" aria-hidden="true" />
       ) : (
-        <Moon className="h-[1.2rem] w-[1.2rem] transition-all" />
+        <Moon className="h-4 w-4 text-slate-700 transition-transform" aria-hidden="true" />
       )}
-      <span className="sr-only">Toggle theme</span>
     </Button>
   )
 }

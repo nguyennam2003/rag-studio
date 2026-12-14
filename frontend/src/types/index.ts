@@ -6,6 +6,13 @@ export interface ApiResponse<T = any> {
 }
 
 // Document Types
+export interface DocumentIndexStatus {
+  embedding_key: string
+  status: 'pending' | 'processing' | 'ready' | 'failed' | 'stale' | string
+  chunk_count: number
+  error?: string | null
+}
+
 export interface Document {
   id: number
   filename: string
@@ -24,6 +31,7 @@ export interface Document {
   created_at: string
   updated_at?: string
   processed_at?: string
+  indexes?: DocumentIndexStatus[]
 }
 
 export enum ProcessingStatus {
@@ -121,6 +129,7 @@ export interface ChatRequest {
   embedding_model?: string
   llm_model?: string
   top_k?: number
+  document_ids?: number[]
 }
 
 export interface ModelInfo {
@@ -303,4 +312,28 @@ export interface EvaluationRunRequest {
   llms: string[]
   limit?: number
   top_k?: number
+}
+
+export interface EvaluationResultRow {
+  run_id: string
+  combo: string | null
+  embedding: string
+  llm: string
+  question_id: string
+  user_input?: string
+  reference?: string | null
+  category: 'in_scope' | 'out_of_scope' | null
+  answer: string | null
+  contexts?: string[]
+  citations?: SourceDocument[]
+  retrieval_ms?: number | null
+  generation_ms?: number | null
+  total_ms?: number | null
+  faithfulness: number | null
+  answer_relevancy: number | null
+  context_precision: number | null
+  context_recall: number | null
+  status: string
+  error: string | null
+  attempts?: number
 }

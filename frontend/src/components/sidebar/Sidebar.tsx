@@ -1,17 +1,13 @@
 /**
- * Main sidebar component containing document management
+ * Main sidebar component: unified navigation + conversation history
  */
-import React from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-import { X, Plus, MessageSquare, Files, Settings, BarChart3 } from 'lucide-react'
-import { DocumentUploader } from './DocumentUploader'
-import { DocumentList } from './DocumentList'
+import { X, Plus, MessageSquare, Files, Settings, BarChart3, Sparkles } from 'lucide-react'
 import { ConversationList } from './ConversationList'
 import { Button } from '@/components/ui/button'
-import { ScrollArea } from '@/components/ui/scroll-area'
-import { ThemeToggle } from '@/components/ui/theme-toggle'
 import { useAppStore } from '@/stores/appStore'
 import { useChatStore } from '@/stores/chatStore'
+import { useDocumentStore } from '@/stores/documentStore'
+import { AppView } from '@/types'
 import { cn } from '@/lib/utils'
 
 interface SidebarProps {
@@ -21,161 +17,137 @@ interface SidebarProps {
 export function Sidebar({ className }: SidebarProps) {
   const { sidebarOpen, setSidebarOpen, currentView, setCurrentView } = useAppStore()
   const { startNewConversation } = useChatStore()
+  const { documents } = useDocumentStore()
 
   const handleNewChat = () => {
     startNewConversation()
     setCurrentView('chat')
+    setSidebarOpen(false)
   }
 
-  const sidebarVariants = {
-    open: {
-      x: 0,
-      transition: {
-        type: "spring",
-        stiffness: 300,
-        damping: 30
-      }
-    },
-    closed: {
-      x: "-100%",
-      transition: {
-        type: "spring",
-        stiffness: 300,
-        damping: 30
-      }
-    }
+  const handleNavClick = (view: AppView) => {
+    setCurrentView(view)
+    setSidebarOpen(false)
   }
+
+  const navItems: Array<{
+    id: AppView
+    label: string
+    icon: typeof MessageSquare
+    badge?: number
+  }> = [
+    { id: 'chat', label: 'Hỏi đáp RAG', icon: MessageSquare },
+    { id: 'documents', label: 'Tài liệu', icon: Files, badge: documents.length || undefined },
+    { id: 'evaluation', label: 'Đánh giá mô hình', icon: BarChart3 },
+    { id: 'settings', label: 'Cài đặt mô hình', icon: Settings }
+  ]
 
   return (
     <>
-      {/* Overlay for mobile */}
-      <AnimatePresence>
-        {sidebarOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-            onClick={() => setSidebarOpen(false)}
-          />
-        )}
-      </AnimatePresence>
+      {/* Mobile backdrop */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 bg-black/60 backdrop-blur-[1px] z-40 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
 
-      {/* Sidebar */}
-      <motion.div
-        variants={sidebarVariants}
-        animate={sidebarOpen ? "open" : "closed"}
+      {/* Sidebar rail */}
+      <aside
+        aria-label="Thanh điều hướng chính"
         className={cn(
-          "fixed left-0 top-0 z-50 h-full w-80 bg-background border-r",
-          "lg:relative lg:z-auto lg:translate-x-0",
+          'fixed inset-y-0 left-0 z-50 w-72 bg-card border-r flex flex-col transition-transform duration-200 ease-out',
+          'lg:static lg:z-auto lg:translate-x-0 shrink-0',
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full',
           className
         )}
       >
-        <div className="flex flex-col h-full">
-          {/* Header */}
-          <div className="flex items-center justify-between p-4 border-b">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
-                <span className="text-primary-foreground font-bold text-sm">AI</span>
-              </div>
-              <div>
-                <h1 className="font-semibold text-sm">Chat RAG</h1>
-                <p className="text-xs text-muted-foreground">AI Assistant</p>
-              </div>
+        {/* Brand Header */}
+        <div className="h-14 px-4 border-b flex items-center justify-between shrink-0">
+          <button
+            type="button"
+            onClick={() => handleNavClick('chat')}
+            className="flex items-center gap-2.5 text-left rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <div className="w-8 h-8 rounded-lg bg-primary text-primary-foreground flex items-center justify-center shadow-sm">
+              <Sparkles className="w-4 h-4" aria-hidden="true" />
             </div>
-            
-            {/* Close button for mobile */}
-            <Button
-              variant="ghost"
-              size="sm"
-              className="lg:hidden"
-              onClick={() => setSidebarOpen(false)}
-            >
-              <X className="w-4 h-4" />
-            </Button>
-          </div>
+            <div>
+              <div className="font-semibold text-sm leading-tight tracking-tight">RAG Studio</div>
+              <div className="text-[11px] text-muted-foreground leading-tight">Trợ lý tài liệu nội bộ</div>
+            </div>
+          </button>
 
-          {/* Navigation */}
-          <div className="p-4 border-b">
-            <div className="flex gap-1">
-              <Button
-                variant={currentView === 'chat' ? 'default' : 'ghost'}
-                size="sm"
-                className="flex-1"
-                onClick={() => setCurrentView('chat')}
-              >
-                <MessageSquare className="w-4 h-4 mr-1" />
-                Chat
-              </Button>
-              <Button
-                variant={currentView === 'documents' ? 'default' : 'ghost'}
-                size="sm"
-                className="flex-1"
-                onClick={() => setCurrentView('documents')}
-              >
-                <Files className="w-4 h-4 mr-1" />
-                Documents
-              </Button>
-            </div>
-            <div className="flex gap-1 mt-1">
-              <Button
-                variant={currentView === 'settings' ? 'default' : 'ghost'}
-                size="sm"
-                className="flex-1"
-                onClick={() => setCurrentView('settings')}
-              >
-                <Settings className="w-4 h-4 mr-1" />
-                Settings
-              </Button>
-              <Button
-                variant={currentView === 'evaluation' ? 'default' : 'ghost'}
-                size="sm"
-                className="flex-1"
-                onClick={() => setCurrentView('evaluation')}
-              >
-                <BarChart3 className="w-4 h-4 mr-1" />
-                Evaluation
-              </Button>
-            </div>
-            
-            {/* New chat button */}
-            <Button
-              variant="outline"
-              size="sm"
-              className="w-full mt-2"
-              onClick={handleNewChat}
-            >
-              <Plus className="w-4 h-4 mr-1" />
-              New Chat
-            </Button>
-          </div>
-
-          {/* Content */}
-          <div className="flex-1 overflow-hidden">
-            {currentView === 'documents' ? (
-              <div className="h-full flex flex-col">
-                {/* Upload section */}
-                <div className="p-4 border-b">
-                  <h3 className="font-medium mb-3 text-sm">Upload Documents</h3>
-                  <DocumentUploader />
-                </div>
-                
-                {/* Document list */}
-                <DocumentList className="flex-1" />
-              </div>
-            ) : (
-              <ConversationList className="flex-1" />
-            )}
-          </div>
-
-          {/* Footer */}
-          <div className="p-4 border-t space-y-2">
-            <div className="flex items-center justify-center">
-              <ThemeToggle />
-            </div>
-          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="lg:hidden h-8 w-8"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Đóng menu"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </Button>
         </div>
-      </motion.div>
+
+        {/* Primary CTA + Navigation */}
+        <div className="p-3 border-b space-y-3 shrink-0">
+          <Button
+            type="button"
+            className="w-full justify-center gap-2 font-medium shadow-sm"
+            size="sm"
+            onClick={handleNewChat}
+          >
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            Cuộc trò chuyện mới
+          </Button>
+
+          <nav className="space-y-1" aria-label="Chuyển màn hình">
+            {navItems.map((item) => {
+              const Icon = item.icon
+              const active = currentView === item.id
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleNavClick(item.id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium transition-colors',
+                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    active
+                      ? 'bg-primary/12 text-primary dark:bg-primary/15'
+                      : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+                  )}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </span>
+                  {item.badge !== undefined && (
+                    <span
+                      className={cn(
+                        'text-[11px] px-1.5 py-0.5 rounded-full font-medium tabular-nums',
+                        active
+                          ? 'bg-primary text-primary-foreground'
+                          : 'bg-muted text-muted-foreground'
+                      )}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </nav>
+        </div>
+
+        {/* Conversation History */}
+        <div className="flex-1 min-h-0 flex flex-col">
+          <ConversationList className="flex-1" />
+        </div>
+      </aside>
     </>
   )
 }
