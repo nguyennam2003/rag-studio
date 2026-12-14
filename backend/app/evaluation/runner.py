@@ -39,6 +39,7 @@ COMBO_IDS = {
 }
 
 BENCH_CORPUS = "bench"
+_CREATE_LOCK = threading.Lock()
 RETRY_BACKOFF = (2, 4)  # seconds before retry 1 and 2 (max 2 retries)
 
 
@@ -80,48 +81,49 @@ def create_run(
     dataset = load_dataset(dataset_path)
     items = dataset.items[:limit] if limit else dataset.items
 
-    if db.query(EvaluationRun.id).filter(EvaluationRun.status.in_(("queued", "running"))).first():
-        raise RunInProgressError("An evaluation run is already queued or running")
+    with _CREATE_LOCK:  # makes "check no active run + insert" atomic within this process
+        if db.query(EvaluationRun.id).filter(EvaluationRun.status.in_(("queued", "running"))).first():
+            raise RunInProgressError("An evaluation run is already queued or running")
 
-    docs = db.query(Document).filter(Document.corpus == BENCH_CORPUS).all()
-    if not docs:
-        raise CorpusNotReadyError("Corpus 'bench' is empty; ingest it first (CLI --ingest)")
-    problems = []
-    for doc in docs:
-        ready = {i.embedding_key for i in doc.indexes if i.status == "ready"}
-        for key in embeddings:
-            if key not in ready:
-                problems.append(f"{doc.original_filename} not ready for {key}")
-    names = {d.original_filename for d in docs}
-    for item in items:
-        for src in item.reference_sources:
-            if src.get("filename") not in names:
-                problems.append(f"{item.id}: reference file {src.get('filename')!r} not in corpus 'bench'")
-    if problems:
-        shown = "; ".join(problems[:5]) + (f" (+{len(problems) - 5} more)" if len(problems) > 5 else "")
-        raise CorpusNotReadyError(shown)
+        docs = db.query(Document).filter(Document.corpus == BENCH_CORPUS).all()
+        if not docs:
+            raise CorpusNotReadyError("Corpus 'bench' is empty; ingest it first (CLI --ingest)")
+        problems = []
+        for doc in docs:
+            ready = {i.embedding_key for i in doc.indexes if i.status == "ready"}
+            for key in embeddings:
+                if key not in ready:
+                    problems.append(f"{doc.original_filename} not ready for {key}")
+        names = {d.original_filename for d in docs}
+        for item in items:
+            for src in item.reference_sources:
+                if src.get("filename") not in names:
+                    problems.append(f"{item.id}: reference file {src.get('filename')!r} not in corpus 'bench'")
+        if problems:
+            shown = "; ".join(problems[:5]) + (f" (+{len(problems) - 5} more)" if len(problems) > 5 else "")
+            raise CorpusNotReadyError(shown)
 
-    run_id = str(uuid.uuid4())
-    config = {
-        "top_k": top_k, "chunk_size": settings.chunk_size, "chunk_overlap": settings.chunk_overlap,
-        "chunk_config_hash": chunk_config_hash(), "prompt_version": prompts.PROMPT_VERSION,
-        "prompt_hash": prompts.prompt_hash(), "temperature": 0, "max_tokens": settings.llm_max_tokens,
-        "dataset_path": os.path.abspath(dataset.path), "limit": limit, "eval_concurrency": settings.eval_concurrency,
-        "retries": len(RETRY_BACKOFF),
-    }
-    try:
-        ragas_version = metadata.version("ragas")
-    except metadata.PackageNotFoundError:
-        ragas_version = None
-    db.add(EvaluationRun(
-        id=run_id, status="queued", dataset_name=dataset.name, dataset_hash=dataset.sha256,
-        embeddings=json.dumps(embeddings), llms=json.dumps(llms), config=json.dumps(config),
-        judge_llm=settings.judge_llm_model, judge_embedding=settings.judge_embedding_model,
-        ragas_version=ragas_version,
-        corpus_hashes=json.dumps({k: corpus_hash(db, BENCH_CORPUS, k) for k in embeddings}),
-        progress_done=0, progress_total=len(items) * len(embeddings) * len(llms),
-    ))
-    db.commit()
+        run_id = str(uuid.uuid4())
+        config = {
+            "top_k": top_k, "chunk_size": settings.chunk_size, "chunk_overlap": settings.chunk_overlap,
+            "chunk_config_hash": chunk_config_hash(), "prompt_version": prompts.PROMPT_VERSION,
+            "prompt_hash": prompts.prompt_hash(), "temperature": 0, "max_tokens": settings.llm_max_tokens,
+            "dataset_path": os.path.abspath(dataset.path), "limit": limit, "eval_concurrency": settings.eval_concurrency,
+            "retries": len(RETRY_BACKOFF),
+        }
+        try:
+            ragas_version = metadata.version("ragas")
+        except metadata.PackageNotFoundError:
+            ragas_version = None
+        db.add(EvaluationRun(
+            id=run_id, status="queued", dataset_name=dataset.name, dataset_hash=dataset.sha256,
+            embeddings=json.dumps(embeddings), llms=json.dumps(llms), config=json.dumps(config),
+            judge_llm=settings.judge_llm_model, judge_embedding=settings.judge_embedding_model,
+            ragas_version=ragas_version,
+            corpus_hashes=json.dumps({k: corpus_hash(db, BENCH_CORPUS, k) for k in embeddings}),
+            progress_done=0, progress_total=len(items) * len(embeddings) * len(llms),
+        ))
+        db.commit()
     return run_id
 
 

@@ -16,6 +16,8 @@ interface MessageBubbleProps {
   onCopy?: (content: string) => void
 }
 
+const REFUSAL_TEXT = 'Không tìm thấy thông tin này trong tài liệu.'
+
 export function MessageBubble({ message, showSources = true, onCopy }: MessageBubbleProps) {
   const isUser = message.role === MessageRole.USER
   const isAssistant = message.role === MessageRole.ASSISTANT
@@ -31,6 +33,7 @@ export function MessageBubble({ message, showSources = true, onCopy }: MessageBu
   }
 
   const renderSources = () => {
+    if (isAssistant && message.content.trim() === REFUSAL_TEXT) return null
     if (!showSources || !message.sources_used || message.sources_used.length === 0) {
       return null
     }

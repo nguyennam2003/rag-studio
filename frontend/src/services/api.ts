@@ -12,7 +12,10 @@ import {
   ChatHistoryResponse,
   SearchResponse,
   ProcessingStatus,
-  ModelsResponse
+  ModelsResponse,
+  EvaluationDataset,
+  EvaluationRunInfo,
+  EvaluationRunRequest
 } from '@/types'
 
 const API_BASE_URL: string = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '')
@@ -226,6 +229,31 @@ class ApiService {
   async getModels(): Promise<ModelsResponse> {
     const response = await this.api.get('/models')
     return response.data
+  }
+
+  // Evaluation
+  async getEvaluationDatasets(): Promise<EvaluationDataset[]> {
+    const response = await this.api.get('/evaluations/datasets')
+    return response.data
+  }
+
+  async startEvaluation(req: EvaluationRunRequest): Promise<{ run_id: string }> {
+    const response = await this.api.post('/evaluations/', req)
+    return response.data
+  }
+
+  async getEvaluationRuns(): Promise<EvaluationRunInfo[]> {
+    const response = await this.api.get('/evaluations/')
+    return response.data
+  }
+
+  async getEvaluationRun(runId: string): Promise<EvaluationRunInfo> {
+    const response = await this.api.get(`/evaluations/${runId}`)
+    return response.data
+  }
+
+  evaluationExportUrl(runId: string, kind: 'detail' | 'summary'): string {
+    return `${API_BASE_URL}/evaluations/${runId}/export?kind=${kind}`
   }
 
   // Utility methods

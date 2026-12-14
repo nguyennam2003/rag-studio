@@ -251,3 +251,56 @@ export interface SearchResponse {
   total_results: number
   query: string
 }
+
+// Evaluation
+export type EvaluationStatus = 'queued' | 'running' | 'completed' | 'failed' | 'interrupted'
+
+export interface EvaluationDataset {
+  name: string
+  path: string
+  items: number
+  sha256: string
+}
+
+export interface EvaluationSummaryRow {
+  run_id: string
+  combo: string | null
+  embedding: string
+  llm: string
+  category: 'in_scope' | 'out_of_scope' | null
+  n_total: number
+  n_valid: number
+  n_errors: number
+  faithfulness: number | null
+  answer_relevancy: number | null
+  context_precision: number | null
+  context_recall: number | null
+  mean_retrieval_ms: number | null
+  mean_generation_ms: number | null
+  mean_total_ms: number | null
+  refusal_rate: number | null
+}
+
+export interface EvaluationRunInfo {
+  id: string
+  status: EvaluationStatus
+  progress_done: number
+  progress_total: number
+  error: string | null
+  config: Record<string, any>
+  dataset?: string
+  embeddings?: string[]
+  llms?: string[]
+  created_at: string | null
+  started_at?: string | null
+  finished_at: string | null
+  summary?: EvaluationSummaryRow[]
+}
+
+export interface EvaluationRunRequest {
+  dataset: string
+  embeddings: string[]
+  llms: string[]
+  limit?: number
+  top_k?: number
+}

@@ -6,6 +6,7 @@ import { Menu } from 'lucide-react'
 import { Sidebar } from '@/components/sidebar/Sidebar'
 import { ChatInterface } from '@/components/chat/ChatInterface'
 import { ModelSettings } from '@/components/settings/ModelSettings'
+import { EvaluationDashboard } from '@/components/evaluation/EvaluationDashboard'
 import { Button } from '@/components/ui/button'
 import { ThemeToggle } from '@/components/ui/theme-toggle'
 import { useAppStore } from '@/stores/appStore'
@@ -38,9 +39,7 @@ function App() {
           {currentView === 'settings' ? (
             <ModelSettings />
           ) : currentView === 'evaluation' ? (
-            <div className="h-full flex items-center justify-center text-muted-foreground">
-              Đang phát triển
-            </div>
+            <EvaluationDashboard />
           ) : (
             <ChatInterface />
           )}
