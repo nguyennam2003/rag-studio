@@ -1,0 +1,445 @@
+[
+  {
+    "id": "q01",
+    "user_input": "Theo Quy chế đào tạo trình độ đại học (Thông tư 08/2021/TT-BGDĐT), tối đa bao nhiêu phần trăm khối lượng chương trình đào tạo được thực hiện bằng lớp học trực tuyến?",
+    "reference": "Tối đa 30% tổng khối lượng của chương trình đào tạo (đối với hình thức chính quy và vừa làm vừa học).",
+    "reference_sources": [
+      {
+        "filename": "tt08_2021_quy_che_dao_tao_dai_hoc.pdf",
+        "page": 9
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q02",
+    "user_input": "Thời gian tối đa để sinh viên hoàn thành khóa học không được vượt quá bao nhiêu lần thời gian theo kế hoạch học tập chuẩn toàn khóa?",
+    "reference": "Không vượt quá 02 lần thời gian theo kế hoạch học tập chuẩn toàn khóa đối với mỗi hình thức đào tạo.",
+    "reference_sources": [
+      {
+        "filename": "tt08_2021_quy_che_dao_tao_dai_hoc.pdf",
+        "page": 4
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q03",
+    "user_input": "Một năm học có mấy học kỳ chính và phải có tối thiểu bao nhiêu tuần lên lớp?",
+    "reference": "Một năm học có 02 hoặc 03 học kỳ chính với tổng số tối thiểu 30 tuần lên lớp.",
+    "reference_sources": [
+      {
+        "filename": "tt08_2021_quy_che_dao_tao_dai_hoc.pdf",
+        "page": 7
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q04",
+    "user_input": "Khối lượng học tập của sinh viên trong mỗi học kỳ phải nằm trong khung giới hạn nào?",
+    "reference": "Tối thiểu không ít hơn 2/3 và tối đa không vượt quá 3/2 khối lượng trung bình một học kỳ theo kế hoạch học tập chuẩn.",
+    "reference_sources": [
+      {
+        "filename": "tt08_2021_quy_che_dao_tao_dai_hoc.pdf",
+        "page": 8
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q05",
+    "user_input": "Điểm học phần từ bao nhiêu đến bao nhiêu thì được xếp loại điểm chữ B?",
+    "reference": "Điểm chữ B ứng với điểm học phần từ 7,0 đến 8,4.",
+    "reference_sources": [
+      {
+        "filename": "tt08_2021_quy_che_dao_tao_dai_hoc.pdf",
+        "page": 10
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q06",
+    "user_input": "Sinh viên học theo tín chỉ bị cảnh báo học tập khi điểm trung bình học kỳ đạt dưới bao nhiêu?",
+    "reference": "Dưới 0,8 đối với học kỳ đầu của khóa học và dưới 1,0 đối với các học kỳ tiếp theo.",
+    "reference_sources": [
+      {
+        "filename": "tt08_2021_quy_che_dao_tao_dai_hoc.pdf",
+        "page": 13
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q07",
+    "user_input": "Sinh viên cần đáp ứng những điều kiện nào để được xét và công nhận tốt nghiệp theo Quy chế đào tạo trình độ đại học?",
+    "reference": "Tích lũy đủ học phần, số tín chỉ, hoàn thành các nội dung bắt buộc khác và đạt chuẩn đầu ra của chương trình đào tạo; điểm trung bình tích lũy toàn khóa đạt từ trung bình trở lên; tại thời điểm xét tốt nghiệp không bị truy cứu trách nhiệm hình sự hoặc không đang trong thời gian bị kỷ luật ở mức đình chỉ học tập.",
+    "reference_sources": [
+      {
+        "filename": "tt08_2021_quy_che_dao_tao_dai_hoc.pdf",
+        "page": 15
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q08",
+    "user_input": "Hiệu trưởng phải ra quyết định công nhận tốt nghiệp và cấp bằng trong thời hạn bao lâu?",
+    "reference": "Trong thời hạn 03 tháng tính từ thời điểm sinh viên đáp ứng đầy đủ điều kiện tốt nghiệp và hoàn thành nghĩa vụ với cơ sở đào tạo.",
+    "reference_sources": [
+      {
+        "filename": "tt08_2021_quy_che_dao_tao_dai_hoc.pdf",
+        "page": 15
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q09",
+    "user_input": "Sinh viên ở trình độ năm nào thì không được xem xét chuyển sang học ngành khác?",
+    "reference": "Sinh viên đang là sinh viên trình độ năm thứ nhất hoặc năm cuối khóa (và sinh viên thuộc diện bị xem xét buộc thôi học) không được xem xét chuyển ngành.",
+    "reference_sources": [
+      {
+        "filename": "tt08_2021_quy_che_dao_tao_dai_hoc.pdf",
+        "page": 17
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q10",
+    "user_input": "Khối lượng tối đa được công nhận, chuyển đổi tín chỉ là bao nhiêu so với khối lượng học tập tối thiểu của chương trình đào tạo?",
+    "reference": "Không vượt quá 50% khối lượng học tập tối thiểu của chương trình đào tạo.",
+    "reference_sources": [
+      {
+        "filename": "tt08_2021_quy_che_dao_tao_dai_hoc.pdf",
+        "page": 15
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q11",
+    "user_input": "Theo Thông tư 40/2026/TT-BGDĐT, sinh viên đạt bao nhiêu điểm rèn luyện thì được xếp loại tốt?",
+    "reference": "Loại tốt là từ 80 đến dưới 90 điểm (thang điểm 100).",
+    "reference_sources": [
+      {
+        "filename": "tt40_2026_quy_dinh_cong_tac_sinh_vien.pdf",
+        "page": 9
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q12",
+    "user_input": "Sinh viên bị kỷ luật khiển trách hoặc cảnh cáo thì kết quả rèn luyện bị giới hạn ở loại nào?",
+    "reference": "Bị kỷ luật khiển trách thì kết quả rèn luyện không vượt quá loại khá; bị kỷ luật từ cảnh cáo trở lên thì không vượt quá loại trung bình.",
+    "reference_sources": [
+      {
+        "filename": "tt40_2026_quy_dinh_cong_tac_sinh_vien.pdf",
+        "page": 9
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q13",
+    "user_input": "Kết quả rèn luyện phải được thông báo cho sinh viên ít nhất bao nhiêu ngày trước khi ban hành quyết định?",
+    "reference": "Ít nhất 5 ngày trước khi ban hành quyết định kết quả rèn luyện.",
+    "reference_sources": [
+      {
+        "filename": "tt40_2026_quy_dinh_cong_tac_sinh_vien.pdf",
+        "page": 9
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q14",
+    "user_input": "Có những hình thức kỷ luật nào đối với sinh viên?",
+    "reference": "Khiển trách; cảnh cáo; đình chỉ học tập có thời hạn; buộc thôi học.",
+    "reference_sources": [
+      {
+        "filename": "tt40_2026_quy_dinh_cong_tac_sinh_vien.pdf",
+        "page": 12
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q15",
+    "user_input": "Thời hạn đình chỉ học tập có thời hạn đối với sinh viên tối đa là bao lâu?",
+    "reference": "Không quá 12 tháng (hoặc 01 năm học).",
+    "reference_sources": [
+      {
+        "filename": "tt40_2026_quy_dinh_cong_tac_sinh_vien.pdf",
+        "page": 12
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q16",
+    "user_input": "Hội đồng kỷ luật sinh viên phải tổ chức họp xét kỷ luật chậm nhất sau bao nhiêu ngày kể từ khi được thành lập?",
+    "reference": "Chậm nhất sau 10 ngày kể từ ngày được thành lập.",
+    "reference_sources": [
+      {
+        "filename": "tt40_2026_quy_dinh_cong_tac_sinh_vien.pdf",
+        "page": 13
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q17",
+    "user_input": "Học kỳ phụ tại Trường Đại học Cần Thơ kéo dài bao nhiêu tuần và kết quả học kỳ này có được dùng để xét học bổng không?",
+    "reference": "Học kỳ III (học kỳ phụ) kéo dài 8 tuần; kết quả học tập của học kỳ này không dùng vào việc xét học bổng, khen thưởng, kỷ luật sinh viên.",
+    "reference_sources": [
+      {
+        "filename": "ctu_2019_quy_dinh_cong_tac_hoc_vu.pdf",
+        "page": 2
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q18",
+    "user_input": "Sinh viên Trường Đại học Cần Thơ phải đáp ứng những điều kiện nào để được xét học bổng khuyến khích học tập?",
+    "reference": "Đăng ký tối thiểu 15 tín chỉ trong học kỳ chính trước đó (trừ trường hợp do Trường bố trí); kết quả học tập và rèn luyện học kỳ chính trước đó từ loại khá trở lên và không có học phần dưới điểm D; không bị kỷ luật từ hình thức khiển trách cấp Trường trở lên.",
+    "reference_sources": [
+      {
+        "filename": "ctu_2019_quy_dinh_cong_tac_hoc_vu.pdf",
+        "page": 3
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q19",
+    "user_input": "Ở Trường Đại học Cần Thơ, sinh viên không đóng học phí trong hai học kỳ liên tiếp thì bị xử lý như thế nào?",
+    "reference": "Sẽ bị buộc thôi học.",
+    "reference_sources": [
+      {
+        "filename": "ctu_2019_quy_dinh_cong_tac_hoc_vu.pdf",
+        "page": 4
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q20",
+    "user_input": "Sinh viên bị cảnh báo học vụ chỉ được đăng ký tối đa bao nhiêu tín chỉ trong một học kỳ chính tại Trường Đại học Cần Thơ?",
+    "reference": "Tối đa 14 tín chỉ.",
+    "reference_sources": [
+      {
+        "filename": "ctu_2019_quy_dinh_cong_tac_hoc_vu.pdf",
+        "page": 5
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q21",
+    "user_input": "Sinh viên phải tham dự tối thiểu bao nhiêu phần trăm số tiết đối với học phần lý thuyết, nếu vắng nhiều hơn thì bị gì?",
+    "reference": "Phải tham dự tối thiểu 80% số tiết đối với các học phần lý thuyết; vắng nhiều hơn quy định sẽ bị cấm thi.",
+    "reference_sources": [
+      {
+        "filename": "ctu_2019_quy_dinh_cong_tac_hoc_vu.pdf",
+        "page": 7
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q22",
+    "user_input": "Sinh viên đến trễ bao lâu sau khi mở đề thì không được dự thi?",
+    "reference": "Đến trễ 15 phút sau khi mở đề thì không được dự thi, bị xem như vắng thi không lý do và nhận điểm F cho học phần đó.",
+    "reference_sources": [
+      {
+        "filename": "ctu_2019_quy_dinh_cong_tac_hoc_vu.pdf",
+        "page": 11
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q23",
+    "user_input": "Điểm trung bình chung tích lũy tối thiểu để được xét công nhận tốt nghiệp tại Trường Đại học Cần Thơ là bao nhiêu?",
+    "reference": "ĐTBCTL của các học phần phải đạt từ 2,00 trở lên (theo thang điểm 4).",
+    "reference_sources": [
+      {
+        "filename": "ctu_2019_quy_dinh_cong_tac_hoc_vu.pdf",
+        "page": 14
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q24",
+    "user_input": "Theo Nghị định 81/2021/NĐ-CP, mức trần học phí năm học 2023-2024 của khối ngành V (công nghệ thông tin, kỹ thuật...) tại cơ sở giáo dục đại học công lập chưa tự bảo đảm chi thường xuyên là bao nhiêu?",
+    "reference": "1.640 nghìn đồng/sinh viên/tháng.",
+    "reference_sources": [
+      {
+        "filename": "nd81_2021_hoc_phi_mien_giam_hoc_phi.docx"
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q25",
+    "user_input": "Mức học phí đào tạo hình thức vừa làm vừa học và đào tạo từ xa được thu tối đa bao nhiêu so với hệ chính quy tương ứng?",
+    "reference": "Không vượt quá 150% mức thu học phí so với hệ đào tạo chính quy tương ứng.",
+    "reference_sources": [
+      {
+        "filename": "nd81_2021_hoc_phi_mien_giam_hoc_phi.docx"
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q26",
+    "user_input": "Sinh viên là người dân tộc thiểu số (không thuộc nhóm rất ít người) ở thôn/bản đặc biệt khó khăn được giảm bao nhiêu phần trăm học phí?",
+    "reference": "Được giảm 70% học phí.",
+    "reference_sources": [
+      {
+        "filename": "nd81_2021_hoc_phi_mien_giam_hoc_phi.docx"
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q27",
+    "user_input": "Sinh viên học chuyên ngành Mác-Lê nin và Tư tưởng Hồ Chí Minh có thuộc đối tượng được miễn học phí không?",
+    "reference": "Có, sinh viên học chuyên ngành Mác-Lê nin và Tư tưởng Hồ Chí Minh thuộc đối tượng được miễn học phí.",
+    "reference_sources": [
+      {
+        "filename": "nd81_2021_hoc_phi_mien_giam_hoc_phi.docx"
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q28",
+    "user_input": "Khi đào tạo theo học chế tín chỉ, tổng học phí thu theo tín chỉ của cả khóa học bị giới hạn như thế nào?",
+    "reference": "Không được vượt quá mức học phí quy định cho khóa học nếu thu theo năm học.",
+    "reference_sources": [
+      {
+        "filename": "nd81_2021_hoc_phi_mien_giam_hoc_phi.docx"
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q29",
+    "user_input": "Theo dự thảo quy chế đánh giá kết quả rèn luyện của Trường Đại học Sư phạm TP.HCM, khung điểm đánh giá về công tác phụ trách lớp, đoàn thể và thành tích đặc biệt là bao nhiêu?",
+    "reference": "Khung điểm đánh giá từ 0 đến 10 điểm.",
+    "reference_sources": [
+      {
+        "filename": "hcmue_quy_che_danh_gia_ren_luyen.docx"
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q30",
+    "user_input": "Sinh viên Trường Đại học Sư phạm TP.HCM có bao nhiêu ngày để khiếu nại kết quả rèn luyện và nộp đơn ở đâu?",
+    "reference": "Trong vòng 07 ngày kể từ ngày công bố kết quả điểm rèn luyện đã được Hội đồng Trường thông qua; gửi đơn về Phòng Công tác chính trị và Học sinh, sinh viên (CTCT-HSSV).",
+    "reference_sources": [
+      {
+        "filename": "hcmue_quy_che_danh_gia_ren_luyen.docx"
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q31",
+    "user_input": "Kết quả đánh giá rèn luyện phải được công bố cho sinh viên biết trước bao nhiêu ngày trước khi ban hành quyết định chính thức (theo quy chế của Trường Đại học Sư phạm TP.HCM)?",
+    "reference": "Trước 20 ngày trước khi ban hành quyết định chính thức.",
+    "reference_sources": [
+      {
+        "filename": "hcmue_quy_che_danh_gia_ren_luyen.docx"
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q32",
+    "user_input": "Ai là Chủ tịch Hội đồng đánh giá kết quả rèn luyện cấp Trường tại Trường Đại học Sư phạm TP.HCM và ai có thẩm quyền thành lập hội đồng này?",
+    "reference": "Chủ tịch là Hiệu trưởng hoặc Phó Hiệu trưởng được ủy quyền; Hiệu trưởng có thẩm quyền thành lập Hội đồng cấp Trường.",
+    "reference_sources": [
+      {
+        "filename": "hcmue_quy_che_danh_gia_ren_luyen.docx"
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q33",
+    "user_input": "Theo trích quy chế công tác sinh viên của Trường Đại học Tôn Đức Thắng, sinh viên có điểm rèn luyện bao nhiêu thì xếp loại khá?",
+    "reference": "Từ 65 đến 79 điểm.",
+    "reference_sources": [
+      {
+        "filename": "tdtu_trich_quy_che_cong_tac_sinh_vien.txt"
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q34",
+    "user_input": "Điều kiện về điểm rèn luyện để xét tốt nghiệp tại Trường Đại học Tôn Đức Thắng là gì, và nếu không đạt thì phải làm gì?",
+    "reference": "Điểm trung bình chung rèn luyện toàn khóa phải từ 50 điểm trở lên; nếu không đạt, sinh viên phải tham gia bổ sung tối thiểu 03 hoạt động ngoại khóa do Trường, Khoa tổ chức.",
+    "reference_sources": [
+      {
+        "filename": "tdtu_trich_quy_che_cong_tac_sinh_vien.txt"
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q35",
+    "user_input": "Sinh viên Trường Đại học Tôn Đức Thắng phải mặc trang phục truyền thống vào những ngày nào trong tuần?",
+    "reference": "Vào thứ Hai và thứ Năm hàng tuần, cùng các ngày lễ hội của Trường khi có yêu cầu.",
+    "reference_sources": [
+      {
+        "filename": "tdtu_trich_quy_che_cong_tac_sinh_vien.txt"
+      }
+    ],
+    "category": "in_scope"
+  },
+  {
+    "id": "q36",
+    "user_input": "Học phí mỗi tín chỉ của Học viện Công nghệ Bưu chính Viễn thông (PTIT) năm học 2025-2026 là bao nhiêu?",
+    "reference": "Không tìm thấy thông tin này trong tài liệu.",
+    "reference_sources": [],
+    "category": "out_of_scope"
+  },
+  {
+    "id": "q37",
+    "user_input": "Điểm chuẩn trúng tuyển ngành Công nghệ thông tin của PTIT năm 2025 là bao nhiêu?",
+    "reference": "Không tìm thấy thông tin này trong tài liệu.",
+    "reference_sources": [],
+    "category": "out_of_scope"
+  },
+  {
+    "id": "q38",
+    "user_input": "Sinh viên Trường Đại học Bách khoa Hà Nội được mang tối đa bao nhiêu tài liệu vào phòng thi?",
+    "reference": "Không tìm thấy thông tin này trong tài liệu.",
+    "reference_sources": [],
+    "category": "out_of_scope"
+  },
+  {
+    "id": "q39",
+    "user_input": "Học bổng tài trợ của Tập đoàn FPT dành cho sinh viên có giá trị bao nhiêu mỗi năm?",
+    "reference": "Không tìm thấy thông tin này trong tài liệu.",
+    "reference_sources": [],
+    "category": "out_of_scope"
+  },
+  {
+    "id": "q40",
+    "user_input": "Sinh viên bị phạt bao nhiêu tiền khi đi xe máy không đội mũ bảo hiểm?",
+    "reference": "Không tìm thấy thông tin này trong tài liệu.",
+    "reference_sources": [],
+    "category": "out_of_scope"
+  }
+]
